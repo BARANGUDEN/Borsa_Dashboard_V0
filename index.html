@@ -209,9 +209,10 @@
                     </div>
                 </div>
 
-                <!-- Mum Grafiği -->
-                <div id="main-chart"></div>
-            </div>
+               <!-- Mum Grafiği -->
+<div id="main-chart" style="position:relative;">
+  <canvas id="ob-overlay-canvas" style="position:absolute; inset:0; pointer-events:none; z-index:4;"></canvas>
+</div>
 
             <!-- Alt Senkronize İndikatör Panelleri -->
             <div class="grid grid-cols-1 gap-2">
@@ -796,6 +797,19 @@
                     if (el && ch) ch.applyOptions({ width: el.clientWidth, height: el.clientHeight });
                 });
             });
+        // Order Block kutularını zoom/kaydırma ve ekran boyutunda yeniden çiz
+  window.redrawOB = function () {
+    drawOrderBlockBoxes(
+      mainChart,
+      candleSeries,
+      document.getElementById('main-chart'),
+      window.activeOrderBlocks || [],
+      window.currentLivePrice || 0
+    );
+  };
+
+  mainChart.timeScale().subscribeVisibleLogicalRangeChange(window.redrawOB);
+  window.addEventListener('resize', window.redrawOB);
         }
 
         function clearPriceLines() {
@@ -977,6 +991,26 @@
             rsiSeries.setData(rsiData);
             lastRSI = rsiData[rsiData.length - 1]?.value ?? null;
             document.getElementById('rsi-val-label').textContent = lastRSI !== null ? lastRSI.toFixed(1) : '--';
+            const obBlocks = [];
+  if (activeSMC && activeSMC.bullOB) {
+    obBlocks.push({
+      type: 'bull',
+      time: activeSMC.bullOB.time || activeCandles[Math.max(0, activeCandles.length - 15)].time,
+      low: activeSMC.bullOB.low,
+      high: activeSMC.bullOB.high
+    });
+  }
+  if (activeSMC && activeSMC.bearOB) {
+    obBlocks.push({
+      type: 'bear',
+      time: activeSMC.bearOB.time || activeCandles[Math.max(0, activeCandles.length - 15)].time,
+      low: activeSMC.bearOB.low,
+      high: activeSMC.bearOB.high
+    });
+  }
+  window.activeOrderBlocks = obBlocks;
+  window.currentLivePrice = last.close;
+  if (window.redrawOB) window.redrawOB();
 
             const macdData = calcMACD(activeCandles);
             macdHistSeries.setData(macdData.hist);
@@ -1257,6 +1291,73 @@
             initCharts();
             loadActiveTicker();
         });
+        /**
+ * Order Block bölgelerini Lightweight Charts v4 üzerinde dikdörtgen kutu olarak çizer.
+ */
+function drawOrderBlockBoxes(chart, candleSeries, containerEl, blocks, currentPrice) {
+  const canvas = document.getElementById('ob-overlay-canvas');
+  if (!canvas || !chart || !candleSeries || !containerEl) return;
+
+  const rect = containerEl.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = rect.height + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  if (!blocks || blocks.length === 0) return;
+
+  const timeScale = chart.timeScale();
+  const rightEdge = rect.width - 58; // Sağdaki fiyat ekseni kadar boşluk
+
+  blocks.forEach((ob) => {
+    const yHigh = candleSeries.priceToCoordinate(ob.high);
+    const yLow = candleSeries.priceToCoordinate(ob.low);
+    if (yHigh === null || yLow === null) return;
+
+    const top = Math.min(yHigh, yLow);
+    const height = Math.max(Math.abs(yLow - yHigh), 6);
+
+    let xStart = timeScale.timeToCoordinate(ob.time);
+    if (xStart === null) xStart = 0;
+    xStart = Math.max(0, xStart);
+
+    const width = Math.max(rightEdge - xStart, 24);
+    const isBull = ob.type === 'bull';
+    const isInside = currentPrice >= ob.low && currentPrice <= ob.high;
+
+    // Kutu dolgu ve kenarlık rengi (fiyat içindeyse daha parlak)
+    ctx.fillStyle = isBull
+      ? (isInside ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.14)')
+      : (isInside ? 'rgba(239, 68, 68, 0.28)' : 'rgba(239, 68, 68, 0.14)');
+
+    ctx.strokeStyle = isBull
+      ? (isInside ? '#10b981' : 'rgba(16, 185, 129, 0.65)')
+      : (isInside ? '#ef4444' : 'rgba(239, 68, 68, 0.65)');
+
+    ctx.lineWidth = isInside ? 2 : 1;
+    ctx.setLineDash(isInside ? [] : [4, 3]);
+
+    // Dikdörtgen kutuyu çiz
+    ctx.fillRect(xStart, top, width, height);
+    ctx.strokeRect(xStart, top, width, height);
+    ctx.setLineDash([]);
+
+    // Üst etiket
+    const title = isBull ? 'ALIM OB' : 'SATIM OB';
+    const status = isInside ? ' • FİYAT İÇİNDE' : '';
+    const label = `${title} (${ob.low.toFixed(2)} - ${ob.high.toFixed(2)})${status}`;
+
+    ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = isBull ? '#6ee7b7' : '#fca5a5';
+    const textY = top > 14 ? top - 4 : top + 12;
+    ctx.fillText(label, xStart + 6, textY);
+  });
+}
     </script>
 </body>
 </html>

@@ -573,31 +573,34 @@
             };
         }
 
-        async function fetchTickerData(symbol) {
-            if (!apiUrl) return generateDemoData(symbol);
-            try {
-                const sep = apiUrl.includes('?') ? '&' : '?';
-                const res = await fetch(`${apiUrl}${sep}symbol=${encodeURIComponent(symbol)}`, { cache: 'no-store' });
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                const json = await res.json();
-                if (json.error || !json.candles || json.candles.length < 20) {
-                    throw new Error(json.error || 'Eksik mum verisi');
-                }
-                const meta = STOCK_META[symbol] || { fk: 9.5, pddd: 2.1, favok: 6.2 };
-                return {
-                    candles: json.candles,
-                    prevClose: json.previousClose || json.candles[json.candles.length - 2].close,
-                    fk: json.fk ?? meta.fk,
-                    pddd: json.pddd ?? meta.pddd,
-                    favok: json.favok ?? meta.favok,
-                    isLive: true
-                };
-            } catch (err) {
-                console.warn('API Hatası, demo veriye dönülüyor:', err);
-                showToast('API yanıt vermedi, demo veri gösteriliyor.', 'info');
-                return generateDemoData(symbol);
-            }
-        }
+       async function fetchTickerData(symbol) {
+  if (!apiUrl) {
+    return { isLive: false, candles: [], prevClose: 0 };
+  }
+  try {
+    const sep = apiUrl.includes('?') ? '&' : '?';
+    const res = await fetch(`${apiUrl}${sep}symbol=${encodeURIComponent(symbol)}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (json.error || !json.candles || json.candles.length < 20) {
+      throw new Error(json.error || 'Eksik mum verisi');
+    }
+    const meta = STOCK_META[symbol] || { fk: 9.5, pddd: 2.1, favok: 6.2 };
+    return {
+      candles: json.candles,
+      prevClose: json.previousClose || json.candles[json.candles.length - 2].close,
+      updatedAt: json.updatedAt || null,
+      fk: json.fk ?? meta.fk,
+      pddd: json.pddd ?? meta.pddd,
+      favok: json.favok ?? meta.favok,
+      isLive: true
+    };
+  } catch (err) {
+    console.error('API Hatası:', err);
+    showToast('API yanıt vermedi.', 'error');
+    return { isLive: false, candles: [], prevClose: 0 };
+  }
+}
 
         /* =====================================================================
          * 4. TEKNİK ANALİZ MOTORU (EMA, RSI, MACD, BOS, ORDER BLOCK, STOP-LOSS)

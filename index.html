@@ -588,6 +588,7 @@
     const meta = STOCK_META[symbol] || { fk: 9.5, pddd: 2.1, favok: 6.2 };
     return {
       candles: json.candles,
+         price: json.price || json.candles[json.candles.length - 1].close,
       prevClose: json.previousClose || json.candles[json.candles.length - 2].close,
       updatedAt: json.updatedAt || null,
       fk: json.fk ?? meta.fk,
@@ -598,11 +599,10 @@
   } catch (err) {
     console.error('API Hatası:', err);
     showToast('API yanıt vermedi.', 'error');
-      price: json.price || json.candles[json.candles.length - 1].close,
+     
     return { isLive: false, candles: [], prevClose: 0 };
   }
 }
-
         /* =====================================================================
          * 4. TEKNİK ANALİZ MOTORU (EMA, RSI, MACD, BOS, ORDER BLOCK, STOP-LOSS)
          * ===================================================================== */

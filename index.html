@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <!-- iPhone XS Tam Ekran (PWA) ve Çentik (Safe Area) Uyumu -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="BIST Pro">
+    <title>BIST Pro Terminal & Karar Destek</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- TradingView Lightweight Charts -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <!-- SheetJS (xlsx) - KAP Bilanço Excel Okuyucu -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        pro: {
+                            bg: '#0b0e14',
+                            card: '#151921',
+                            cardAlt: '#1a202c',
+                            border: '#262c3a',
+                            text: '#e2e8f0',
+                            muted: '#8492a6',
+                            up: '#26a69a',
+                            down: '#ef5350',
+                            warn: '#f59e0b',
+                            accent: '#3b82f6',
+                            ema50: '#38bdf8',
+                            ema200: '#c084fc'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* iOS Çentik (Notch) ve Home Bar Güvenli Alan Boşlukları */
+        body {
+            background-color: #0b0e14;
+            color: #e2e8f0;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .sticky-header {
+            top: 0;
+            padding-top: env(safe-area-inset-top);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+
+        /* Grafik Yükseklikleri (iPhone XS 375px öncelikli) */
+        #main-chart { width: 100%; height: 340px; }
+        #rsi-chart { width: 100%; height: 115px; }
+        #macd-chart { width: 100%; height: 120px; }
+
+        @media (min-width: 640px) {
+            #main-chart { height: 420px; }
+            #rsi-chart { height: 130px; }
+            #macd-chart { height: 135px; }
+        }
+        @media (min-width: 1024px) {
+            #main-chart { height: 470px; }
+        }
+    </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col antialiased selection:bg-pro-accent selection:text-white">
+
+    <!-- Toast Bildirim -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 opacity-0 pointer-events-none">
+        <div class="bg-pro-card border border-pro-border text-white px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2 text-xs font-medium whitespace-nowrap">
+            <span id="toast-dot" class="w-2 h-2 rounded-full bg-pro-accent"></span>
+            <span id="toast-msg">Bildirim</span>
+        </div>
+    </div>
+
+    <!-- ÜST BAR (HEADER) -->
+    <header class="sticky-header sticky z-30 bg-pro-card/95 backdrop-blur-md border-b border-pro-border">
+        <div class="max-w-6xl mx-auto px-3 sm:px-5 h-13 py-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shrink-0 shadow">
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/>
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-sm font-bold text-white leading-tight">BIST Pro Terminal</h1>
+                    <p id="data-source-badge" class="text-[10px] text-pro-muted leading-tight">Demo Veri Modu</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openModal('api-modal')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-pro-bg border border-pro-border hover:border-pro-accent text-xs font-medium text-pro-text transition active:scale-95">
+                    <svg class="w-3.5 h-3.5 text-pro-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+                    </svg>
+                    <span>API Ayarı</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3 flex flex-col gap-3">
+
+        <!-- 1. HİSSE YÖNETİMİ & EKLEME -->
+        <section class="bg-pro-card border border-pro-border rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div id="ticker-list" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+                <!-- JS ile doldurulur -->
+            </div>
+            <form id="add-ticker-form" class="flex items-center gap-1.5 shrink-0">
+                <input id="ticker-input" type="text" maxlength="10" placeholder="Hisse (Örn: THYAO)" autocomplete="off"
+                    class="flex-1 sm:w-36 bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase text-white placeholder-pro-muted">
+                <button type="submit" class="bg-pro-accent hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95">+ Ekle</button>
+            </form>
+        </section>
+
+        <!-- 2. AKILLI AKSİYON BANNER'I -->
+        <section id="action-banner" class="rounded-xl border p-3 sm:p-3.5 transition-all bg-pro-card border-pro-border">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-start gap-2.5">
+                    <div id="action-icon" class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-800 text-slate-300 font-bold text-sm">•</div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="action-badge" class="text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider bg-slate-700 text-slate-200">BEKLE / İZLE</span>
+                            <span id="action-title" class="text-xs sm:text-sm font-bold text-white">Piyasa yapısı izleniyor</span>
+                        </div>
+                        <p id="action-desc" class="text-[11px] sm:text-xs text-pro-muted mt-0.5 leading-relaxed">
+                            Pozisyon bilgilerinizi girdiğinizde maliyet koruma, kâr realizasyonu ve kademe alım önerileri burada otomatik hesaplanır.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <label class="text-[10px] text-pro-muted flex items-center gap-1">
+                        Kâr Hedef %:
+                        <input id="profit-target-input" type="number" min="5" max="200" step="1" value="15"
+                            class="w-12 bg-pro-bg border border-pro-border rounded px-1.5 py-0.5 text-xs font-mono text-white text-center focus:outline-none focus:border-pro-accent">
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. FİYAT BAŞLIĞI & ANA MUM GRAFİĞİ -->
+        <section class="bg-pro-card border border-pro-border rounded-xl p-3 sm:p-4 flex flex-col gap-2.5">
+            <!-- Başlık & Fiyat -->
+            <div class="flex items-end justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 id="active-symbol" class="text-lg sm:text-2xl font-bold font-mono text-white">TUPRS.IS</h2>
+                        <span id="prev-close-label" class="text-[10px] font-mono text-pro-muted bg-pro-bg px-1.5 py-0.5 rounded border border-pro-border">Önc. Kap: --</span>
+                    </div>
+                    <p id="active-name" class="text-[11px] text-pro-muted mt-0.5">Tüpraş Türkiye Petrol Rafinerileri A.Ş.</p>
+                </div>
+                <div class="text-right">
+                    <div class="flex items-baseline justify-end gap-1">
+                        <span id="current-price" class="text-xl sm:text-3xl font-bold font-mono tabular-nums text-white">--,--</span>
+                        <span class="text-xs text-pro-muted">₺</span>
+                    </div>
+                    <div id="daily-change" class="text-xs font-mono font-semibold tabular-nums">-- (--%)</div>
+                </div>
+            </div>
+
+            <!-- İndikatör Lejantı -->
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-pro-muted border-t border-pro-border/60 pt-2">
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-ema50 inline-block"></i> EMA 50</span>
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-ema200 inline-block"></i> EMA 200</span>
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-up inline-block"></i> Alım OB</span>
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-down inline-block"></i> Satım OB</span>
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-amber-400 inline-block"></i> Maliyet</span>
+                <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-red-500 inline-block"></i> Stop-Loss</span>
+            </div>
+
+            <!-- Ana Grafik Konteyneri & Overlay Rozetler -->
+            <div class="relative w-full rounded-lg overflow-hidden border border-pro-border bg-pro-bg">
+                <!-- Sağ Üst Overlay Rozetler -->
+                <div class="absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5 max-w-[78%] pointer-events-none">
+                    <!-- Bilanço Puanı Rozeti (Tıklanabilir) -->
+                    <button id="balance-badge-btn" onclick="openModal('balance-modal')" type="button"
+                        class="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg transition active:scale-95 bg-slate-900/85 border-slate-600 text-slate-200">
+                        <span id="balance-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                        <span id="balance-badge-text">Bilanço: Yüklenmedi</span>
+                    </button>
+
+                    <!-- Değerleme Çarpanları Rozeti -->
+                    <div id="valuation-badge" class="pointer-events-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-lg text-[10px] font-mono backdrop-blur-md border shadow-lg bg-slate-900/85 border-slate-700 text-slate-200">
+                        <span id="val-score-text" class="font-bold text-amber-400">Değerleme: --/100</span>
+                        <span class="text-slate-500 hidden sm:inline">|</span>
+                        <span id="val-fk">F/K: --</span>
+                        <span id="val-pddd">PD/DD: --</span>
+                        <span id="val-favok">FD/FAVÖK: --</span>
+                    </div>
+                </div>
+
+                <!-- Mum Grafiği -->
+                <div id="main-chart"></div>
+            </div>
+
+            <!-- Alt Senkronize İndikatör Panelleri -->
+            <div class="grid grid-cols-1 gap-2">
+                <!-- RSI (14) -->
+                <div class="rounded-lg border border-pro-border bg-pro-bg overflow-hidden">
+                    <div class="flex items-center justify-between px-2.5 py-1 border-b border-pro-border/60 text-[10px] font-mono">
+                        <span class="text-pro-text font-semibold">RSI (14)</span>
+                        <span id="rsi-val-label" class="text-pro-muted">--</span>
+                    </div>
+                    <div id="rsi-chart"></div>
+                </div>
+
+                <!-- MACD (12, 26, 9) -->
+                <div class="rounded-lg border border-pro-border bg-pro-bg overflow-hidden">
+                    <div class="flex items-center justify-between px-2.5 py-1 border-b border-pro-border/60 text-[10px] font-mono">
+                        <span class="text-pro-text font-semibold">MACD (12, 26, 9)</span>
+                        <span id="macd-val-label" class="text-pro-muted">--</span>
+                    </div>
+                    <div id="macd-chart"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. POZİSYON & HİSSE BAZLI NAKİT KASASI PANELİ -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <!-- Sol Kart: Pozisyon Yönetimi -->
+            <div class="bg-pro-card border border-pro-border rounded-xl p-3.5 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        Pozisyon Bilgileri (<span id="pos-ticker-label" class="font-mono">TUPRS</span>)
+                    </h3>
+                    <button onclick="savePositionFromUI()" class="text-[11px] font-semibold bg-pro-accent hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg active:scale-95">Kaydet</button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[10px] text-pro-muted mb-1">Lot Sayısı</label>
+                        <input id="pos-lots" type="number" min="0" step="1" placeholder="0"
+                            oninput="onPositionInput('lots')"
+                            class="w-full bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-pro-muted mb-1">Ort. Maliyet (₺)</label>
+                        <input id="pos-avg" type="number" min="0" step="0.01" placeholder="0.00"
+                            oninput="onPositionInput('avg')"
+                            class="w-full bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-pro-muted mb-1">Ana Para (₺)</label>
+                        <input id="pos-principal" type="number" min="0" step="1" placeholder="0"
+                            oninput="onPositionInput('principal')"
+                            class="w-full bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums">
+                    </div>
+                </div>
+
+                <!-- Özet Kartlar -->
+                <div class="grid grid-cols-2 gap-2 bg-pro-bg border border-pro-border rounded-lg p-2.5">
+                    <div>
+                        <span class="block text-[10px] text-pro-muted">Güncel Değer</span>
+                        <span id="pos-current-value" class="text-sm font-bold font-mono text-white tabular-nums">0,00 ₺</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="block text-[10px] text-pro-muted">Net Kâr / Zarar</span>
+                        <span id="pos-pnl" class="text-sm font-bold font-mono tabular-nums text-pro-muted">0,00 ₺ (%0.00)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sağ Kart: Nakit Kasası / Rezerv & Satış Notu -->
+            <div class="bg-pro-card border border-pro-border rounded-xl p-3.5 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-pro-up"></span>
+                        Nakit Kasası / Alım Rezervi
+                    </h3>
+                    <span id="cash-reserve-badge" class="text-xs font-mono font-bold text-pro-up bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-lg">0,00 ₺</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] text-pro-muted mb-1">Ayrılan Toplam Rezerv (₺)</label>
+                        <input id="cash-reserve-input" type="number" min="0" step="10" placeholder="0"
+                            onchange="saveCashReserve()"
+                            class="w-full bg-pro-bg border border-pro-border focus:border-pro-up focus:outline-none rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-pro-muted mb-1">Hızlı Satış Ekle (+₺)</label>
+                        <div class="flex gap-1.5">
+                            <input id="quick-sale-input" type="number" min="0" step="10" placeholder="Örn: 5000"
+                                class="flex-1 min-w-0 bg-pro-bg border border-pro-border focus:border-pro-up focus:outline-none rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums">
+                            <button onclick="addQuickSale()" type="button" class="bg-pro-up hover:bg-teal-600 text-white px-2.5 py-2 rounded-lg text-xs font-semibold shrink-0 active:scale-95">+ Ekle</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] text-pro-muted mb-1">İşlem / Strateji Notu</label>
+                    <textarea id="cash-note-input" rows="2" onchange="saveCashReserve()" placeholder="Örn: 185 TL'den 20 lot kâr satışı yapıldı, 145 TL Alım OB bölgesinde eklenecek."
+                        class="w-full bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-pro-muted resize-none"></textarea>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. KAP BİLANÇO EXCEL YÜKLEME & ANALİZ ALANI -->
+        <section class="bg-pro-card border border-pro-border rounded-xl p-3.5 flex flex-col gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm font-bold text-white">KAP Bilanço Excel Analizi (100 Puan)</h3>
+                    <p class="text-[11px] text-pro-muted">KAP'tan indirdiğiniz .xlsx / .xls bilanço dosyasını yükleyin; sistem 4 kategoride puanlasın.</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="runDemoBalanceAnalysis()" type="button" class="px-3 py-1.5 rounded-lg bg-pro-bg border border-pro-border hover:border-amber-400 text-xs font-medium text-amber-300 transition active:scale-95">
+                        Demo Test
+                    </button>
+                    <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-pro-accent hover:bg-blue-600 text-white text-xs font-semibold transition active:scale-95">
+                        <span>Excel Yükle</span>
+                        <input id="excel-file-input" type="file" accept=".xlsx,.xls" class="hidden" onchange="handleExcelUpload(event)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- 4 Kategori Puan Çubukları -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="bg-pro-bg border border-pro-border rounded-lg p-2">
+                    <div class="flex justify-between text-[10px] mb-1">
+                        <span class="text-pro-muted">Likidite/Borç</span>
+                        <span id="score-liq" class="font-mono font-bold text-white">--/25</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bar-liq" class="h-full bg-slate-500 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="bg-pro-bg border border-pro-border rounded-lg p-2">
+                    <div class="flex justify-between text-[10px] mb-1">
+                        <span class="text-pro-muted">Kârlılık</span>
+                        <span id="score-prof" class="font-mono font-bold text-white">--/30</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bar-prof" class="h-full bg-slate-500 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="bg-pro-bg border border-pro-border rounded-lg p-2">
+                    <div class="flex justify-between text-[10px] mb-1">
+                        <span class="text-pro-muted">Büyüme</span>
+                        <span id="score-grow" class="font-mono font-bold text-white">--/25</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bar-grow" class="h-full bg-slate-500 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="bg-pro-bg border border-pro-border rounded-lg p-2">
+                    <div class="flex justify-between text-[10px] mb-1">
+                        <span class="text-pro-muted">Nakit/Özkaynak</span>
+                        <span id="score-eq" class="font-mono font-bold text-white">--/20</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bar-eq" class="h-full bg-slate-500 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL 1: Google Apps Script API Ayarı -->
+    <div id="api-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-pro-card border border-pro-border rounded-2xl w-full max-w-md p-4 shadow-2xl flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Google Apps Script API Ayarı</h3>
+                <button onclick="closeModal('api-modal')" class="text-pro-muted hover:text-white text-lg leading-none">&times;</button>
+            </div>
+            <p class="text-xs text-pro-muted leading-relaxed">
+                Google Sheets Web App URL'nizi girin. Uygulama veriyi <code class="text-pro-accent font-mono">?symbol=HISSE</code> formatında çeker. Boş bırakırsanız veya hata olursa otomatik demo veriyle çalışır.
+            </p>
+            <input id="api-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+                class="w-full bg-pro-bg border border-pro-border focus:border-pro-accent focus:outline-none rounded-lg px-3 py-2 text-xs font-mono text-white">
+            <div class="flex justify-end gap-2 mt-1">
+                <button onclick="clearApiUrl()" class="px-3 py-1.5 rounded-lg bg-pro-bg border border-pro-border text-xs text-pro-down hover:bg-red-950/30">Temizle</button>
+                <button onclick="saveApiUrl()" class="px-3.5 py-1.5 rounded-lg bg-pro-accent hover:bg-blue-600 text-xs font-semibold text-white">Kaydet & Yenile</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Bilanço Puan Detayı -->
+    <div id="balance-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-pro-card border border-pro-border rounded-2xl w-full max-w-md p-4 shadow-2xl flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Bilanço Analiz Özeti (<span id="modal-bal-ticker" class="font-mono">TUPRS</span>)</h3>
+                <button onclick="closeModal('balance-modal')" class="text-pro-muted hover:text-white text-lg leading-none">&times;</button>
+            </div>
+            <div id="modal-bal-content" class="text-xs text-pro-muted space-y-2 leading-relaxed">
+                Bu hisse için henüz KAP bilanço dosyası yüklenmedi.
+            </div>
+            <div class="flex justify-end">
+                <button onclick="closeModal('balance-modal')" class="px-3.5 py-1.5 rounded-lg bg-pro-bg border border-pro-border text-xs font-medium text-white">Kapat</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 1. DURUM YÖNETİMİ & LOCALSTORAGE
+         * ===================================================================== */
+        const STORAGE_KEYS = {
+            API_URL: 'bist_pro_api_url',
+            TICKERS: 'bist_pro_tickers',
+            PORTFOLIO: 'bist_pro_portfolio',
+            BALANCE: 'bist_pro_balance',
+            PROFIT_TARGET: 'bist_pro_profit_target'
+        };
+
+        const DEFAULT_TICKERS = ['TUPRS', 'BIMAS', 'SASA', 'TCELL', 'EBEBK'];
+        const STOCK_META = {
+            'TUPRS': { name: 'Tüpraş Türkiye Petrol Rafinerileri A.Ş.', base: 158.4, fk: 7.4, pddd: 1.8, favok: 5.2 },
+            'BIMAS': { name: 'BİM Birleşik Mağazalar A.Ş.', base: 492.5, fk: 14.2, pddd: 4.1, favok: 8.6 },
+            'SASA':  { name: 'SASA Polyester Sanayi A.Ş.', base: 4.32, fk: 22.5, pddd: 3.4, favok: 14.1 },
+            'TCELL': { name: 'Turkcell İletişim Hizmetleri A.Ş.', base: 98.75, fk: 9.8, pddd: 1.6, favok: 4.5 },
+            'EBEBK': { name: 'ebebek Mağazacılık A.Ş.', base: 54.60, fk: 16.4, pddd: 3.8, favok: 9.4 }
+        };
+
+        let tickerList = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKERS) || 'null') || [...DEFAULT_TICKERS];
+        let portfolioData = JSON.parse(localStorage.getItem(STORAGE_KEYS.PORTFOLIO) || '{}');
+        let balanceData = JSON.parse(localStorage.getItem(STORAGE_KEYS.BALANCE) || '{}');
+        let apiUrl = localStorage.getItem(STORAGE_KEYS.API_URL) || '';
+        let activeTicker = tickerList[0] || 'TUPRS';
+
+        // Grafik Nesneleri
+        let mainChart, candleSeries, ema50Series, ema200Series;
+        let rsiChart, rsiSeries;
+        let macdChart, macdLineSeries, macdSignalSeries, macdHistSeries;
+        let priceLines = []; // Temizleyip yeniden çizmek için
+
+        // Aktif hisse hesaplama durumu
+        let activeCandles = [];
+        let activePrevClose = 0;
+        let activeSMC = null;
+        let activeValuation = null;
+        let lastRSI = null;
+
+        /* =====================================================================
+         * 2. YARDIMCI FONKSİYONLAR
+         * ===================================================================== */
+        function fmt(val, dec = 2) {
+            if (val === null || val === undefined || isNaN(val)) return '--';
+            return Number(val).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        }
+
+        function showToast(msg, type = 'info') {
+            const toast = document.getElementById('toast');
+            const dot = document.getElementById('toast-dot');
+            document.getElementById('toast-msg').textContent = msg;
+            dot.className = 'w-2 h-2 rounded-full ' + (type === 'success' ? 'bg-pro-up' : type === 'error' ? 'bg-pro-down' : 'bg-pro-accent');
+            toast.classList.remove('hidden');
+            requestAnimationFrame(() => toast.classList.remove('opacity-0'));
+            clearTimeout(window._tTimer);
+            window._tTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 2600);
+        }
+
+        function openModal(id) {
+            if (id === 'api-modal') {
+                document.getElementById('api-url-input').value = apiUrl;
+            }
+            if (id === 'balance-modal') {
+                renderBalanceModal();
+            }
+            const m = document.getElementById(id);
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const m = document.getElementById(id);
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function saveApiUrl() {
+            apiUrl = document.getElementById('api-url-input').value.trim();
+            localStorage.setItem(STORAGE_KEYS.API_URL, apiUrl);
+            closeModal('api-modal');
+            showToast(apiUrl ? 'API URL kaydedildi, veri çekiliyor...' : 'Demo moda geçildi.', 'success');
+            loadActiveTicker();
+        }
+
+        function clearApiUrl() {
+            apiUrl = '';
+            localStorage.removeItem(STORAGE_KEYS.API_URL);
+            document.getElementById('api-url-input').value = '';
+            closeModal('api-modal');
+            showToast('API temizlendi, Demo moda dönüldü.', 'info');
+            loadActiveTicker();
+        }
+
+        /* =====================================================================
+         * 3. VERİ ÇEKME (GOOGLE APPS SCRIPT + DEMO FALLBACK)
+         * ===================================================================== */
+        function generateDemoData(symbol) {
+            const meta = STOCK_META[symbol] || {
+                name: `${symbol} Pay Piyasası (BIST)`,
+                base: 25 + Math.random() * 120,
+                fk: +(6 + Math.random() * 14).toFixed(1),
+                pddd: +(1.1 + Math.random() * 3.5).toFixed(1),
+                favok: +(4 + Math.random() * 9).toFixed(1)
+            };
+            STOCK_META[symbol] = meta;
+
+            const candles = [];
+            const count = 240; // EMA 200 için yeterli geçmiş mum
+            const now = new Date();
+            let price = meta.base * 0.82;
+
+            // Hafta sonlarını atlayarak günlük tarih üret
+            const dates = [];
+            let d = new Date(now);
+            while (dates.length < count) {
+                if (d.getDay() !== 0 && d.getDay() !== 6) {
+                    dates.unshift(d.toISOString().split('T')[0]);
+                }
+                d.setDate(d.getDate() - 1);
+            }
+
+            // Deterministik rastgelelik hissi (aynı hissede tutarlı yapı)
+            let seed = symbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+            const rand = () => {
+                seed = (seed * 9301 + 49297) % 233280;
+                return seed / 233280;
+            };
+
+            for (let i = 0; i < count; i++) {
+                const open = price;
+                const drift = Math.sin(i / 14) * 0.008 + (rand() - 0.48) * 0.036;
+                let close = Math.max(open * (1 + drift), meta.base * 0.35);
+                const maxBody = Math.max(open, close);
+                const minBody = Math.min(open, close);
+                const high = maxBody * (1 + rand() * 0.018);
+                const low = Math.max(0.01, minBody * (1 - rand() * 0.018));
+                candles.push({
+                    time: dates[i],
+                    open: +open.toFixed(2),
+                    high: +high.toFixed(2),
+                    low: +low.toFixed(2),
+                    close: +close.toFixed(2)
+                });
+                price = close;
+            }
+
+            return {
+                candles,
+                prevClose: candles[candles.length - 2].close,
+                fk: meta.fk,
+                pddd: meta.pddd,
+                favok: meta.favok,
+                isLive: false
+            };
+        }
+
+        async function fetchTickerData(symbol) {
+            if (!apiUrl) return generateDemoData(symbol);
+            try {
+                const sep = apiUrl.includes('?') ? '&' : '?';
+                const res = await fetch(`${apiUrl}${sep}symbol=${encodeURIComponent(symbol)}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const json = await res.json();
+                if (json.error || !json.candles || json.candles.length < 20) {
+                    throw new Error(json.error || 'Eksik mum verisi');
+                }
+                const meta = STOCK_META[symbol] || { fk: 9.5, pddd: 2.1, favok: 6.2 };
+                return {
+                    candles: json.candles,
+                    prevClose: json.previousClose || json.candles[json.candles.length - 2].close,
+                    fk: json.fk ?? meta.fk,
+                    pddd: json.pddd ?? meta.pddd,
+                    favok: json.favok ?? meta.favok,
+                    isLive: true
+                };
+            } catch (err) {
+                console.warn('API Hatası, demo veriye dönülüyor:', err);
+                showToast('API yanıt vermedi, demo veri gösteriliyor.', 'info');
+                return generateDemoData(symbol);
+            }
+        }
+
+        /* =====================================================================
+         * 4. TEKNİK ANALİZ MOTORU (EMA, RSI, MACD, BOS, ORDER BLOCK, STOP-LOSS)
+         * ===================================================================== */
+        function calcEMA(candles, period) {
+            const k = 2 / (period + 1);
+            const result = [];
+            let ema = candles[0].close;
+            for (let i = 0; i < candles.length; i++) {
+                ema = i === 0 ? candles[i].close : candles[i].close * k + ema * (1 - k);
+                if (i >= Math.min(period - 1, candles.length - 1)) {
+                    result.push({ time: candles[i].time, value: +ema.toFixed(2) });
+                }
+            }
+            return result;
+        }
+
+        function calcRSI(candles, period = 14) {
+            const result = [];
+            let gains = 0, losses = 0;
+            for (let i = 1; i <= period && i < candles.length; i++) {
+                const diff = candles[i].close - candles[i - 1].close;
+                if (diff >= 0) gains += diff; else losses -= diff;
+            }
+            let avgGain = gains / period;
+            let avgLoss = losses / period;
+            for (let i = period; i < candles.length; i++) {
+                if (i > period) {
+                    const diff = candles[i].close - candles[i - 1].close;
+                    avgGain = (avgGain * (period - 1) + (diff > 0 ? diff : 0)) / period;
+                    avgLoss = (avgLoss * (period - 1) + (diff < 0 ? -diff : 0)) / period;
+                }
+                const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+                const rsi = avgLoss === 0 ? 100 : 100 - (100 / (1 + rs));
+                result.push({ time: candles[i].time, value: +rsi.toFixed(2) });
+            }
+            return result;
+        }
+
+        function calcMACD(candles) {
+            const ema12 = calcEMA(candles, 12);
+            const ema26 = calcEMA(candles, 26);
+            const map12 = new Map(ema12.map(d => [d.time, d.value]));
+            const macdRaw = [];
+            ema26.forEach(d => {
+                if (map12.has(d.time)) {
+                    macdRaw.push({ time: d.time, value: +(map12.get(d.time) - d.value).toFixed(2) });
+                }
+            });
+            const k = 2 / (9 + 1);
+            let sig = macdRaw[0]?.value || 0;
+            const macdLine = [], signalLine = [], hist = [];
+            macdRaw.forEach((d, i) => {
+                sig = i === 0 ? d.value : d.value * k + sig * (1 - k);
+                const h = +(d.value - sig).toFixed(2);
+                macdLine.push({ time: d.time, value: d.value });
+                signalLine.push({ time: d.time, value: +sig.toFixed(2) });
+                hist.push({ time: d.time, value: h, color: h >= 0 ? 'rgba(38,166,154,0.7)' : 'rgba(239,83,80,0.7)' });
+            });
+            return { macdLine, signalLine, hist };
+        }
+
+        function detectSMC(candles) {
+            const markers = [];
+            let swingHigh = { price: -Infinity, idx: 0 };
+            let swingLow = { price: Infinity, idx: 0 };
+            let bullOB = null, bearOB = null;
+
+            const start = Math.max(5, candles.length - 120);
+            for (let i = start; i < candles.length - 2; i++) {
+                const c = candles[i];
+                const isSwingH = c.high > candles[i - 1].high && c.high > candles[i - 2].high && c.high > candles[i + 1].high && c.high > candles[i + 2].high;
+                const isSwingL = c.low < candles[i - 1].low && c.low < candles[i - 2].low && c.low < candles[i + 1].low && c.low < candles[i + 2].low;
+
+                if (isSwingH) swingHigh = { price: c.high, idx: i };
+                if (isSwingL) swingLow = { price: c.low, idx: i };
+
+                // Yükseliş BOS (gövde kapanışı önceki swing high üstünde)
+                if (swingHigh.price < Infinity && c.close > swingHigh.price && i > swingHigh.idx + 1) {
+                    markers.push({
+                        time: c.time,
+                        position: 'aboveBar',
+                        color: '#26a69a',
+                        shape: 'arrowUp',
+                        text: 'BOS ↑'
+                    });
+                    // Kırılım öncesi son kırmızı mumu Alım OB olarak al
+                    for (let j = i - 1; j >= Math.max(0, i - 12); j--) {
+                        if (candles[j].close < candles[j].open) {
+                            bullOB = { low: candles[j].low, high: candles[j].high, time: candles[j].time };
+                            break;
+                        }
+                    }
+                    swingHigh = { price: Infinity, idx: i };
+                }
+
+                // Düşüş BOS (gövde kapanışı önceki swing low altında)
+                if (swingLow.price > -Infinity && c.close < swingLow.price && i > swingLow.idx + 1) {
+                    markers.push({
+                        time: c.time,
+                        position: 'belowBar',
+                        color: '#ef5350',
+                        shape: 'arrowDown',
+                        text: 'BOS ↓'
+                    });
+                    // Kırılım öncesi son yeşil mumu Satım OB olarak al
+                    for (let j = i - 1; j >= Math.max(0, i - 12); j--) {
+                        if (candles[j].close > candles[j].open) {
+                            bearOB = { low: candles[j].low, high: candles[j].high, time: candles[j].time };
+                            break;
+                        }
+                    }
+                    swingLow = { price: -Infinity, idx: i };
+                }
+            }
+
+            const lastPrice = candles[candles.length - 1].close;
+            if (!bullOB) {
+                const lowSlice = candles.slice(-25);
+                const minBar = lowSlice.reduce((a, b) => a.low < b.low ? a : b);
+                bullOB = { low: minBar.low, high: +(minBar.low * 1.028).toFixed(2) };
+            }
+            if (!bearOB) {
+                const highSlice = candles.slice(-25);
+                const maxBar = highSlice.reduce((a, b) => a.high > b.high ? a : b);
+                bearOB = { low: +(maxBar.high * 0.972).toFixed(2), high: maxBar.high };
+            }
+
+            // Stop-Loss: Alım OB alt sınırının %2 altı
+            const stopLoss = +(bullOB.low * 0.98).toFixed(2);
+            return { markers: markers.slice(-6), bullOB, bearOB, stopLoss, lastPrice };
+        }
+
+        function calcValuationScore(fk, pddd, favok) {
+            let sFk = fk > 0 && fk < 8 ? 40 : fk < 12 ? 32 : fk < 18 ? 22 : fk < 25 ? 12 : 5;
+            let sPd = pddd > 0 && pddd < 1.5 ? 30 : pddd < 2.5 ? 24 : pddd < 4 ? 16 : 8;
+            let sFv = favok > 0 && favok < 6 ? 30 : favok < 9 ? 23 : favok < 13 ? 14 : 6;
+            const total = sFk + sPd + sFv;
+            return { total, fk, pddd, favok };
+        }
+
+        /* =====================================================================
+         * 5. GRAFİKLERİ BAŞLAT & SENKRONİZE ET
+         * ===================================================================== */
+        function initCharts() {
+            const commonOpts = {
+                layout: { background: { type: 'solid', color: '#0b0e14' }, textColor: '#94a3b8', fontFamily: 'JetBrains Mono, monospace', fontSize: 10 },
+                grid: { vertLines: { color: '#161b26' }, horzLines: { color: '#161b26' } },
+                rightPriceScale: { borderColor: '#262c3a' },
+                timeScale: { borderColor: '#262c3a', timeVisible: false }
+            };
+
+            mainChart = LightweightCharts.createChart(document.getElementById('main-chart'), {
+                ...commonOpts,
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
+            });
+            candleSeries = mainChart.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350' });
+            ema50Series = mainChart.addLineSeries({ color: '#38bdf8', lineWidth: 1.5, priceLineVisible: false });
+            ema200Series = mainChart.addLineSeries({ color: '#c084fc', lineWidth: 1.8, priceLineVisible: false });
+
+            // RSI Chart
+            rsiChart = LightweightCharts.createChart(document.getElementById('rsi-chart'), {
+                ...commonOpts,
+                timeScale: { visible: false }
+            });
+            rsiSeries = rsiChart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, priceLineVisible: false });
+            rsiSeries.createPriceLine({ price: 70, color: '#ef5350', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '70' });
+            rsiSeries.createPriceLine({ price: 30, color: '#26a69a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '30' });
+
+            // MACD Chart
+            macdChart = LightweightCharts.createChart(document.getElementById('macd-chart'), {
+                ...commonOpts
+            });
+            macdHistSeries = macdChart.addHistogramSeries({ priceLineVisible: false });
+            macdLineSeries = macdChart.addLineSeries({ color: '#38bdf8', lineWidth: 1.3, priceLineVisible: false });
+            macdSignalSeries = macdChart.addLineSeries({ color: '#fb7185', lineWidth: 1.3, priceLineVisible: false });
+
+            // Zaman Ekseni Senkronizasyonu
+            let isSyncing = false;
+            const syncRange = (source, targets) => {
+                source.timeScale().subscribeVisibleLogicalRangeChange(range => {
+                    if (isSyncing || !range) return;
+                    isSyncing = true;
+                    targets.forEach(t => t.timeScale().setVisibleLogicalRange(range));
+                    isSyncing = false;
+                });
+            };
+            syncRange(mainChart, [rsiChart, macdChart]);
+            syncRange(rsiChart, [mainChart, macdChart]);
+            syncRange(macdChart, [mainChart, rsiChart]);
+
+            // Responsive Boyutlandırma
+            window.addEventListener('resize', () => {
+                ['main-chart', 'rsi-chart', 'macd-chart'].forEach((id, idx) => {
+                    const el = document.getElementById(id);
+                    const ch = [mainChart, rsiChart, macdChart][idx];
+                    if (el && ch) ch.applyOptions({ width: el.clientWidth, height: el.clientHeight });
+                });
+            });
+        }
+
+        function clearPriceLines() {
+            priceLines.forEach(l => {
+                try { candleSeries.removePriceLine(l); } catch (_) {}
+            });
+            priceLines = [];
+        }
+
+        function drawPriceLines() {
+            if (!candleSeries || !activeSMC) return;
+            clearPriceLines();
+
+            // Önceki Gün Kapanışı (Gri Noktalı)
+            if (activePrevClose > 0) {
+                priceLines.push(candleSeries.createPriceLine({
+                    price: activePrevClose, color: '#64748b', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: 'Önc. Kap'
+                }));
+            }
+
+            // Alım Order Block Bölgesi (Yeşil)
+            priceLines.push(candleSeries.createPriceLine({
+                price: activeSMC.bullOB.high, color: '#26a69a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.SparseDotted, axisLabelVisible: false, title: 'Alım OB Üst'
+            }));
+            priceLines.push(candleSeries.createPriceLine({
+                price: activeSMC.bullOB.low, color: '#26a69a', lineWidth: 1.5, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Alım OB'
+            }));
+
+            // Satım Order Block Bölgesi (Kırmızı)
+            priceLines.push(candleSeries.createPriceLine({
+                price: activeSMC.bearOB.low, color: '#ef5350', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.SparseDotted, axisLabelVisible: false, title: 'Satım OB Alt'
+            }));
+            priceLines.push(candleSeries.createPriceLine({
+                price: activeSMC.bearOB.high, color: '#ef5350', lineWidth: 1.5, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Satım OB'
+            }));
+
+            // Dinamik Stop-Loss (Kırmızı Kesikli)
+            priceLines.push(candleSeries.createPriceLine({
+                price: activeSMC.stopLoss, color: '#dc2626', lineWidth: 1.5, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'STOP'
+            }));
+
+            // Ortalama Maliyet Çizgisi (Sarı Kesikli)
+            const pos = portfolioData[activeTicker] || {};
+            if (pos.avg > 0 && pos.lots > 0) {
+                priceLines.push(candleSeries.createPriceLine({
+                    price: Number(pos.avg), color: '#f59e0b', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Maliyet'
+                }));
+            }
+        }
+
+        /* =====================================================================
+         * 6. AKILLI AKSİYON MOTORU & UI GÜNCELLEME
+         * ===================================================================== */
+        function updateActionBanner() {
+            if (!activeSMC) return;
+            const price = activeSMC.lastPrice;
+            const pos = portfolioData[activeTicker] || { lots: 0, avg: 0, principal: 0, cashReserve: 0 };
+            const bal = balanceData[activeTicker];
+            const balScore = bal ? bal.total : 65; // Yüklenmediyse nötr varsayım
+            const targetPct = Number(document.getElementById('profit-target-input').value) || 15;
+            localStorage.setItem(STORAGE_KEYS.PROFIT_TARGET, targetPct);
+
+            const banner = document.getElementById('action-banner');
+            const icon = document.getElementById('action-icon');
+            const badge = document.getElementById('action-badge');
+            const title = document.getElementById('action-title');
+            const desc = document.getElementById('action-desc');
+
+            const hasPos = pos.lots > 0 && pos.avg > 0;
+            const profitPct = hasPos ? ((price - pos.avg) / pos.avg) * 100 : 0;
+            const inBullOB = price <= activeSMC.bullOB.high * 1.015 && price >= activeSMC.stopLoss;
+            const isBelowStop = price < activeSMC.stopLoss;
+
+            if (isBelowStop) {
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-red-950/35 border-red-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-red-500/20 text-red-400 font-bold';
+                icon.textContent = '!';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-red-500 text-white';
+                badge.textContent = 'STOP-LOSS / RİSK UYARISI';
+                title.textContent = `Fiyat kritik Stop-Loss (${fmt(activeSMC.stopLoss)} ₺) altında!`;
+                desc.textContent = hasPos
+                    ? `Mevcut ${pos.lots} lot pozisyonunuzda sermaye koruması için stoplu takip önerilir. Destek yeniden kazanılana kadar ekleme yapmayın.`
+                    : `Alım Order Block altı kırılım riski mevcut. Yeni alım için teyitli dönüş bekleyin.`;
+            } else if (hasPos && profitPct >= targetPct) {
+                const principal = pos.principal || (pos.lots * pos.avg);
+                const lotsForPrincipal = Math.min(pos.lots, Math.ceil(principal / price));
+                const profitTL = (price - pos.avg) * pos.lots;
+                const lotsForHalfProfit = Math.max(1, Math.ceil((profitTL * 0.5) / price));
+
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-amber-950/35 border-amber-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-400 font-bold';
+                icon.textContent = '₺';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-amber-500 text-slate-950';
+                badge.textContent = 'KÂR AL / ANA PARA KORU';
+                title.textContent = `Maliyetinizin +%${profitPct.toFixed(1)} üzerindesiniz!`;
+                desc.textContent = `Ana parayı kurtarmak için ${lotsForPrincipal} lot satabilirsiniz (${fmt(lotsForPrincipal * price)} ₺). Alternatif olarak kârın %50'sini realize etmek için ${lotsForHalfProfit} lot satıp kalanını sıfır stresle taşıyabilirsiniz.`;
+            } else if (inBullOB && balScore >= 55 && (activeValuation?.total || 60) >= 45) {
+                const cash = Number(pos.cashReserve) || 0;
+                const buyLots = cash > 0 ? Math.floor(cash / price) : 0;
+                const newAvg = (hasPos && buyLots > 0)
+                    ? ((pos.lots * pos.avg) + (buyLots * price)) / (pos.lots + buyLots)
+                    : price;
+
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-emerald-950/35 border-emerald-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500/20 text-emerald-400 font-bold';
+                icon.textContent = '▲';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-emerald-500 text-slate-950';
+                badge.textContent = 'ALIM FIRSATI (Kademe)';
+                title.textContent = `Fiyat Alım OB bölgesinde (${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺)`;
+                desc.textContent = cash > 0
+                    ? `Nakit kasanızdaki ${fmt(cash)} ₺ ile güncel fiyattan ${buyLots} lot alabilirsiniz. İşlem sonrası tahmini yeni ortalamanız: ${fmt(newAvg)} ₺.`
+                    : `Temel veriler uygun görünüyor (RSI: ${lastRSI ?? '--'}). Nakit Kasası alanına ayırdığınız tutarı girerseniz kaç lot alabileceğiniz burada hesaplanır.`;
+            } else {
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-pro-card border-pro-border';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-800 text-slate-300 font-bold';
+                icon.textContent = '•';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-slate-700 text-slate-200';
+                badge.textContent = 'BEKLE / İZLE';
+                title.textContent = `Yeni BOS veya Alım/Satım bölgesi bekleniyor`;
+                desc.textContent = hasPos
+                    ? `Mevcut pozisyonunuz +%${profitPct.toFixed(1)} (${profitPct >= 0 ? 'kâr' : 'zarar'}). Kâr hedefi: +%${targetPct} | Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Stop: ${fmt(activeSMC.stopLoss)} ₺.`
+                    : `Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Satım OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
+            }
+        }
+
+        function renderTickerButtons() {
+            const container = document.getElementById('ticker-list');
+            container.innerHTML = '';
+            tickerList.forEach(t => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectTicker(t);
+                btn.className = `px-3 py-1.5 rounded-lg text-xs font-mono font-semibold shrink-0 border transition active:scale-95 ${
+                    t === activeTicker ? 'bg-pro-accent border-pro-accent text-white' : 'bg-pro-bg border-pro-border text-pro-text hover:text-white'
+                }`;
+                btn.textContent = t;
+                container.appendChild(btn);
+            });
+        }
+
+        function selectTicker(t) {
+            if (activeTicker === t) return;
+            activeTicker = t;
+            renderTickerButtons();
+            loadActiveTicker();
+        }
+
+        async function loadActiveTicker() {
+            document.getElementById('pos-ticker-label').textContent = activeTicker;
+            const data = await fetchTickerData(activeTicker);
+            activeCandles = data.candles;
+            activePrevClose = data.prevClose;
+
+            document.getElementById('data-source-badge').textContent = data.isLive ? 'Canlı / Gecikmeli API' : 'Demo Veri Modu';
+
+            const last = activeCandles[activeCandles.length - 1];
+            const diff = last.close - activePrevClose;
+            const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
+            const isUp = diff >= 0;
+
+            document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
+            document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;
+            document.getElementById('current-price').textContent = fmt(last.close);
+            document.getElementById('prev-close-label').textContent = `Önc. Kap: ${fmt(activePrevClose)}`;
+
+            const dc = document.getElementById('daily-change');
+            dc.textContent = `${isUp ? '+' : ''}${fmt(diff)} ₺ (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
+            dc.className = `text-xs font-mono font-semibold tabular-nums ${isUp ? 'text-pro-up' : 'text-pro-down'}`;
+
+            // Grafikler & İndikatörler
+            candleSeries.setData(activeCandles);
+            ema50Series.setData(calcEMA(activeCandles, 50));
+            ema200Series.setData(calcEMA(activeCandles, 200));
+
+            activeSMC = detectSMC(activeCandles);
+            candleSeries.setMarkers(activeSMC.markers);
+
+            const rsiData = calcRSI(activeCandles, 14);
+            rsiSeries.setData(rsiData);
+            lastRSI = rsiData[rsiData.length - 1]?.value ?? null;
+            document.getElementById('rsi-val-label').textContent = lastRSI !== null ? lastRSI.toFixed(1) : '--';
+
+            const macdData = calcMACD(activeCandles);
+            macdHistSeries.setData(macdData.hist);
+            macdLineSeries.setData(macdData.macdLine);
+            macdSignalSeries.setData(macdData.signalLine);
+            const lastMacd = macdData.macdLine[macdData.macdLine.length - 1]?.value;
+            const lastSig = macdData.signalLine[macdData.signalLine.length - 1]?.value;
+            document.getElementById('macd-val-label').textContent = (lastMacd !== undefined && lastSig !== undefined) ? `M: ${lastMacd} | S: ${lastSig}` : '--';
+
+            // Değerleme Çarpanları Rozeti
+            activeValuation = calcValuationScore(data.fk, data.pddd, data.favok);
+            const vScoreEl = document.getElementById('val-score-text');
+            vScoreEl.textContent = `Değerleme: ${activeValuation.total}/100`;
+            vScoreEl.className = `font-bold ${activeValuation.total >= 70 ? 'text-pro-up' : activeValuation.total >= 45 ? 'text-amber-400' : 'text-pro-down'}`;
+            document.getElementById('val-fk').textContent = `F/K: ${data.fk}`;
+            document.getElementById('val-pddd').textContent = `PD/DD: ${data.pddd}`;
+            document.getElementById('val-favok').textContent = `FD/FAVÖK: ${data.favok}`;
+
+            drawPriceLines();
+            loadPositionToUI();
+            renderBalanceUI();
+            updateActionBanner();
+
+            mainChart.timeScale().fitContent();
+        }
+
+        /* =====================================================================
+         * 7. POZİSYON & NAKİT KASASI İŞLEMLERİ
+         * ===================================================================== */
+        function onPositionInput(field) {
+            const lotsEl = document.getElementById('pos-lots');
+            const avgEl = document.getElementById('pos-avg');
+            const prinEl = document.getElementById('pos-principal');
+            const lots = parseFloat(lotsEl.value) || 0;
+            const avg = parseFloat(avgEl.value) || 0;
+            const prin = parseFloat(prinEl.value) || 0;
+
+            if (field === 'lots' || field === 'avg') {
+                if (lots > 0 && avg > 0) prinEl.value = Math.round(lots * avg);
+            } else if (field === 'principal') {
+                if (prin > 0 && lots > 0) avgEl.value = (prin / lots).toFixed(2);
+                else if (prin > 0 && avg > 0) lotsEl.value = Math.floor(prin / avg);
+            }
+            updatePositionSummary();
+        }
+
+        function updatePositionSummary() {
+            const lots = parseFloat(document.getElementById('pos-lots').value) || 0;
+            const avg = parseFloat(document.getElementById('pos-avg').value) || 0;
+            const prin = parseFloat(document.getElementById('pos-principal').value) || (lots * avg);
+            const price = activeSMC?.lastPrice || 0;
+            const curVal = lots * price;
+            const pnl = curVal - prin;
+            const pct = prin > 0 ? (pnl / prin) * 100 : 0;
+
+            document.getElementById('pos-current-value').textContent = `${fmt(curVal)} ₺`;
+            const pnlEl = document.getElementById('pos-pnl');
+            pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmt(pnl)} ₺ (%${pct.toFixed(2)})`;
+            pnlEl.className = `text-sm font-bold font-mono tabular-nums ${pnl > 0 ? 'text-pro-up' : pnl < 0 ? 'text-pro-down' : 'text-pro-muted'}`;
+        }
+
+        function loadPositionToUI() {
+            const pos = portfolioData[activeTicker] || { lots: '', avg: '', principal: '', cashReserve: 0, note: '' };
+            document.getElementById('pos-lots').value = pos.lots || '';
+            document.getElementById('pos-avg').value = pos.avg || '';
+            document.getElementById('pos-principal').value = pos.principal || '';
+            document.getElementById('cash-reserve-input').value = pos.cashReserve || '';
+            document.getElementById('cash-note-input').value = pos.note || '';
+            document.getElementById('cash-reserve-badge').textContent = `${fmt(pos.cashReserve || 0)} ₺`;
+            updatePositionSummary();
+        }
+
+        function savePositionFromUI() {
+            const current = portfolioData[activeTicker] || {};
+            portfolioData[activeTicker] = {
+                ...current,
+                lots: parseFloat(document.getElementById('pos-lots').value) || 0,
+                avg: parseFloat(document.getElementById('pos-avg').value) || 0,
+                principal: parseFloat(document.getElementById('pos-principal').value) || 0
+            };
+            localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+            drawPriceLines();
+            updateActionBanner();
+            showToast(`${activeTicker} pozisyonu kaydedildi.`, 'success');
+        }
+
+        function saveCashReserve() {
+            const current = portfolioData[activeTicker] || {};
+            const reserve = parseFloat(document.getElementById('cash-reserve-input').value) || 0;
+            const note = document.getElementById('cash-note-input').value || '';
+            portfolioData[activeTicker] = { ...current, cashReserve: reserve, note };
+            localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+            document.getElementById('cash-reserve-badge').textContent = `${fmt(reserve)} ₺`;
+            updateActionBanner();
+        }
+
+        function addQuickSale() {
+            const addVal = parseFloat(document.getElementById('quick-sale-input').value) || 0;
+            if (addVal <= 0) return showToast('Geçerli bir satış tutarı girin.', 'error');
+            const curReserve = parseFloat(document.getElementById('cash-reserve-input').value) || 0;
+            document.getElementById('cash-reserve-input').value = Math.round(curReserve + addVal);
+            document.getElementById('quick-sale-input').value = '';
+            saveCashReserve();
+            showToast(`Kasaya +${fmt(addVal)} ₺ eklendi.`, 'success');
+        }
+
+        /* =====================================================================
+         * 8. KAP BİLANÇO EXCEL OKUYUCU (SheetJS) & PUANLAMA
+         * ===================================================================== */
+        function handleExcelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+                    analyzeBalanceRows(rows, file.name);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Excel dosyası okunamadı.', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        function findMetric(rows, keywords) {
+            for (const row of rows) {
+                if (!row || !row.length) continue;
+                const label = String(row[0] || '').toLocaleLowerCase('tr-TR');
+                if (keywords.some(k => label.includes(k))) {
+                    for (let i = 1; i < row.length; i++) {
+                        const n = parseFloat(String(row[i]).replace(/\./g, '').replace(',', '.'));
+                        if (!isNaN(n) && n !== 0) return n;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function analyzeBalanceRows(rows, fileName) {
+            const donen = findMetric(rows, ['dönen varlıklar', 'donen varliklar']) || 100;
+            const kvy = findMetric(rows, ['kısa vadeli yükümlülük', 'kisa vadeli yukumluluk']) || 65;
+            const ozkaynak = findMetric(rows, ['özkaynak', 'ozkaynak']) || 120;
+            const satis = findMetric(rows, ['hasılat', 'satış gelirleri', 'satis gelirleri']) || 200;
+            const esasKar = findMetric(rows, ['esas faaliyet kârı', 'esas faaliyet kari']) || 32;
+            const netKar = findMetric(rows, ['dönem kârı', 'net dönem kârı', 'net kar']) || 24;
+
+            const cariOran = donen / Math.max(1, kvy);
+            const netMarj = (netKar / Math.max(1, satis)) * 100;
+            const roe = (netKar / Math.max(1, ozkaynak)) * 100;
+
+            const liq = cariOran >= 1.5 ? 23 : cariOran >= 1.2 ? 18 : 12;
+            const prof = netMarj >= 12 ? 27 : netMarj >= 7 ? 21 : netMarj > 0 ? 15 : 6;
+            const grow = esasKar > netKar * 0.8 ? 20 : 14;
+            const eq = roe >= 20 ? 18 : roe >= 10 ? 14 : 9;
+            const total = liq + prof + grow + eq;
+
+            balanceData[activeTicker] = {
+                total, liq, prof, grow, eq,
+                fileName,
+                note: `Cari Oran: ${cariOran.toFixed(2)} | Net Marj: %${netMarj.toFixed(1)} | ROE: %${roe.toFixed(1)}`,
+                updatedAt: new Date().toLocaleDateString('tr-TR')
+            };
+            localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+            renderBalanceUI();
+            updateActionBanner();
+            showToast(`${activeTicker} bilançosu analiz edildi: ${total}/100`, 'success');
+        }
+
+        function runDemoBalanceAnalysis() {
+            const liq = 18 + Math.floor(Math.random() * 7);
+            const prof = 20 + Math.floor(Math.random() * 9);
+            const grow = 16 + Math.floor(Math.random() * 8);
+            const eq = 14 + Math.floor(Math.random() * 6);
+            const total = liq + prof + grow + eq;
+            balanceData[activeTicker] = {
+                total, liq, prof, grow, eq,
+                fileName: 'KAP_Demo_Bilanco.xlsx',
+                note: 'Demo test verisi ile örnek skor üretildi. Gerçek Excel yükleyerek güncelleyebilirsiniz.',
+                updatedAt: new Date().toLocaleDateString('tr-TR')
+            };
+            localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+            renderBalanceUI();
+            updateActionBanner();
+            showToast(`Demo bilanço puanı oluşturuldu: ${total}/100`, 'success');
+        }
+
+        function renderBalanceUI() {
+            const b = balanceData[activeTicker];
+            const btn = document.getElementById('balance-badge-btn');
+            const dot = document.getElementById('balance-dot');
+            const txt = document.getElementById('balance-badge-text');
+
+            if (!b) {
+                txt.textContent = 'Bilanço: Yüklenmedi';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                btn.className = 'pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/85 border-slate-600 text-slate-200';
+                ['liq','prof','grow','eq'].forEach((k, i) => {
+                    const max = [25, 30, 25, 20][i];
+                    document.getElementById(`score-${k}`).textContent = `--/${max}`;
+                    document.getElementById(`bar-${k}`).style.width = '0%';
+                });
+                return;
+            }
+
+            const status = b.total >= 75 ? 'Güçlü' : b.total >= 50 ? 'Orta' : 'Zayıf';
+            const color = b.total >= 75 ? 'bg-pro-up' : b.total >= 50 ? 'bg-amber-400' : 'bg-pro-down';
+            const border = b.total >= 75 ? 'border-emerald-500/60 text-emerald-200' : b.total >= 50 ? 'border-amber-500/60 text-amber-200' : 'border-red-500/60 text-red-200';
+
+            txt.textContent = `Bilanço: ${b.total}/100 • ${status}`;
+            dot.className = `w-2 h-2 rounded-full ${color}`;
+            btn.className = `pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/90 ${border}`;
+
+            const setBar = (k, val, max) => {
+                document.getElementById(`score-${k}`).textContent = `${val}/${max}`;
+                const bar = document.getElementById(`bar-${k}`);
+                bar.style.width = `${Math.min(100, (val / max) * 100)}%`;
+                bar.className = `h-full transition-all duration-500 ${color}`;
+            };
+            setBar('liq', b.liq, 25);
+            setBar('prof', b.prof, 30);
+            setBar('grow', b.grow, 25);
+            setBar('eq', b.eq, 20);
+        }
+
+        function renderBalanceModal() {
+            document.getElementById('modal-bal-ticker').textContent = activeTicker;
+            const b = balanceData[activeTicker];
+            const el = document.getElementById('modal-bal-content');
+            if (!b) {
+                el.innerHTML = `<p>Bu hisse için henüz KAP bilanço Excel dosyası yüklenmedi. Alt kısımdaki <strong>Excel Yükle</strong> veya <strong>Demo Test</strong> butonunu kullanabilirsiniz.</p>`;
+                return;
+            }
+            el.innerHTML = `
+                <div class="p-2.5 rounded-lg bg-pro-bg border border-pro-border flex justify-between items-center">
+                    <span class="font-bold text-white">Toplam Skor</span>
+                    <span class="text-base font-mono font-bold text-pro-up">${b.total} / 100</span>
+                </div>
+                <p><strong>Kaynak:</strong> ${b.fileName} (${b.updatedAt})</p>
+                <p><strong>Özet Metrikler:</strong> ${b.note}</p>
+                <ul class="space-y-1 font-mono text-[11px]">
+                    <li>• Likidite & Borç: ${b.liq}/25</li>
+                    <li>• Kârlılık & Marj: ${b.prof}/30</li>
+                    <li>• Büyüme Momentum: ${b.grow}/25</li>
+                    <li>• Nakit & Özkaynak: ${b.eq}/20</li>
+                </ul>
+            `;
+        }
+
+        /* =====================================================================
+         * 9. BAŞLANGIÇ OLAYLARI
+         * ===================================================================== */
+        document.getElementById('add-ticker-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const inp = document.getElementById('ticker-input');
+            const code = inp.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!code || code.length < 2) return showToast('Geçerli bir hisse kodu girin.', 'error');
+            if (!tickerList.includes(code)) {
+                tickerList.push(code);
+                localStorage.setItem(STORAGE_KEYS.TICKERS, JSON.stringify(tickerList));
+                showToast(`${code} eklendi.`, 'success');
+            }
+            inp.value = '';
+            activeTicker = code;
+            renderTickerButtons();
+            loadActiveTicker();
+        });
+
+        document.getElementById('profit-target-input').addEventListener('change', updateActionBanner);
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedTarget = localStorage.getItem(STORAGE_KEYS.PROFIT_TARGET);
+            if (savedTarget) document.getElementById('profit-target-input').value = savedTarget;
+            renderTickerButtons();
+            initCharts();
+            loadActiveTicker();
+        });
+    </script>
+</body>
+</html>

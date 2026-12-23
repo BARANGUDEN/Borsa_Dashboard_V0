@@ -598,6 +598,7 @@
   } catch (err) {
     console.error('API Hatası:', err);
     showToast('API yanıt vermedi.', 'error');
+      price: json.price || json.candles[json.candles.length - 1].close,
     return { isLive: false, candles: [], prevClose: 0 };
   }
 }

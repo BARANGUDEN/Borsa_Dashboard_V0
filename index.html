@@ -963,7 +963,25 @@
             activeCandles = data.candles;
             activePrevClose = data.prevClose;
 
-            document.getElementById('data-source-badge').textContent = data.isLive ? 'Canlı / Gecikmeli API' : 'Demo Veri Modu';
+            const badge = document.getElementById('data-source-badge');
+
+if (!data || !data.isLive || !data.candles || data.candles.length === 0) {
+  badge.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;margin-right:5px;"></span>Bağlantı Yok`;
+  badge.style.color = '#fca5a5';
+  badge.style.borderColor = 'rgba(239,68,68,0.4)';
+
+  document.getElementById('current-price').textContent = '--';
+  document.getElementById('prev-close-label').textContent = 'Önc. Kap: --';
+  return;
+}
+
+const zaman = data.updatedAt
+  ? data.updatedAt.slice(11, 16)
+  : new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+badge.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:5px;"></span>API • ${zaman}`;
+badge.style.color = '#6ee7b7';
+badge.style.borderColor = 'rgba(16,185,129,0.4)';
 
             const last = activeCandles[activeCandles.length - 1];
             const diff = last.close - activePrevClose;

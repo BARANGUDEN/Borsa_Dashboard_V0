@@ -989,12 +989,10 @@ badge.style.borderColor = 'rgba(16,185,129,0.4)';
 
             const last = activeCandles[activeCandles.length - 1];
             const currentPrice = data.price || last.close;
+const currentPrice = data.price || last.close;
 const diff = currentPrice - activePrevClose;
 const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
 const isUp = diff >= 0;
-            const diff = last.close - activePrevClose;
-            const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
-            const isUp = diff >= 0;
 
             document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
             document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;

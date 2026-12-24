@@ -988,7 +988,7 @@ badge.style.color = '#6ee7b7';
 badge.style.borderColor = 'rgba(16,185,129,0.4)';
 
             const last = activeCandles[activeCandles.length - 1];
-            const currentPrice = data.price || last.close;
+            
 const currentPrice = data.price || last.close;
 const diff = currentPrice - activePrevClose;
 const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;

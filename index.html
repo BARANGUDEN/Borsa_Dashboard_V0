@@ -994,7 +994,7 @@ badge.style.borderColor = 'rgba(16,185,129,0.4)';
 
             document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
             document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;
-            document.getElementById('current-price').textContent = fmt(last.close);
+            document.getElementById('current-price').textContent = fmt(currentPrice);
             document.getElementById('prev-close-label').textContent = `Önc. Kap: ${fmt(activePrevClose)}`;
 
             const dc = document.getElementById('daily-change');

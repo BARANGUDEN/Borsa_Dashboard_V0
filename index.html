@@ -987,21 +987,20 @@ badge.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border
 badge.style.color = '#6ee7b7';
 badge.style.borderColor = 'rgba(16,185,129,0.4)';
 
-            const last = activeCandles[activeCandles.length - 1];
-            
-const currentPrice = data.price || last.close;
-const diff = currentPrice - activePrevClose;
+       const last = activeCandles[activeCandles.length - 1];
+const activePrice = data.price || last.close;
+const diff = activePrice - activePrevClose;
 const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
 const isUp = diff >= 0;
 
-            document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
-            document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;
-            document.getElementById('current-price').textContent = fmt(currentPrice);
-            document.getElementById('prev-close-label').textContent = `Önc. Kap: ${fmt(activePrevClose)}`;
+document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
+document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;
+document.getElementById('current-price').textContent = fmt(activePrice);
+document.getElementById('prev-close-label').textContent = `Önc. Kap: ${fmt(activePrevClose)}`;
 
-            const dc = document.getElementById('daily-change');
-            dc.textContent = `${isUp ? '+' : ''}${fmt(diff)} ₺ (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
-            dc.className = `text-xs font-mono font-semibold tabular-nums ${isUp ? 'text-pro-up' : 'text-pro-down'}`;
+const dc = document.getElementById('daily-change');
+dc.textContent = `${isUp ? '+' : ''}${fmt(diff)} ₺ (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
+dc.className = `text-xs font-mono font-semibold tabular-nums ${isUp ? 'text-pro-up' : 'text-pro-down'}`;
 
             // Grafikler & İndikatörler
             candleSeries.setData(activeCandles);

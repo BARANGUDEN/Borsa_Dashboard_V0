@@ -1404,6 +1404,16 @@ function drawOrderBlockBoxes(chart, candleSeries, containerEl, blocks, currentPr
     const textY = top > 14 ? top - 4 : top + 12;
     ctx.fillText(label, xStart + 6, textY);
   });
+    <button
+  data-ticker="${ticker}"
+  onclick="selectTicker('${ticker}')"
+  class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
+  <span>${ticker}</span>
+  <span
+    onclick="deleteStock('${ticker}', event)"
+    title="${ticker} sil"
+    class="text-slate-400 hover:text-rose-400 ml-1 px-1 cursor-pointer">×</span>
+</button>
 }
     </script>
 </body>

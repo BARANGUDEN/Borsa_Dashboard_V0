@@ -498,6 +498,30 @@
             localStorage.setItem(STORAGE_KEYS.API_URL, apiUrl);
             closeModal('api-modal');
             showToast(apiUrl ? 'API URL kaydedildi, veri çekiliyor...' : 'Demo moda geçildi.', 'success');
+            function deleteStock(ticker, e) {
+  if (e) e.stopPropagation(); // Tıklamanın hisseyi seçmesini engelle
+  if (!confirm(`${ticker} hissesini listeden silmek istediğine emin misin?`)) return;
+
+  // 1) Eğer hisseleri localStorage'da tutuyorsan (watchlist / tickers / portfolio):
+  let list = JSON.parse(localStorage.getItem('watchlist') || '[]');
+  if (list.length > 0) {
+    list = list.filter(s => s !== ticker);
+    localStorage.setItem('watchlist', JSON.stringify(list));
+  }
+
+  // 2) Ekrandaki hisse butonunu / kartını kaldır
+  const el = document.querySelector(`[data-ticker="${ticker}"]`);
+  if (el) el.remove();
+
+  // 3) Silinen hisse şu an açık olan hisseyse listedeki ilk hisseye geç
+  if (typeof activeTicker !== 'undefined' && activeTicker === ticker) {
+    const firstBtn = document.querySelector('[data-ticker]');
+    if (firstBtn) {
+      firstBtn.click();
+    }
+  }
+}
+            
             loadActiveTicker();
         }
 

@@ -493,37 +493,13 @@
             m.classList.remove('flex');
         }
 
-        function saveApiUrl() {
-            apiUrl = document.getElementById('api-url-input').value.trim();
-            localStorage.setItem(STORAGE_KEYS.API_URL, apiUrl);
-            closeModal('api-modal');
-            showToast(apiUrl ? 'API URL kaydedildi, veri çekiliyor...' : 'Demo moda geçildi.', 'success');
-            function deleteStock(ticker, e) {
-  if (e) e.stopPropagation(); // Tıklamanın hisseyi seçmesini engelle
-  if (!confirm(`${ticker} hissesini listeden silmek istediğine emin misin?`)) return;
-
-  // 1) Eğer hisseleri localStorage'da tutuyorsan (watchlist / tickers / portfolio):
-  let list = JSON.parse(localStorage.getItem('watchlist') || '[]');
-  if (list.length > 0) {
-    list = list.filter(s => s !== ticker);
-    localStorage.setItem('watchlist', JSON.stringify(list));
-  }
-
-  // 2) Ekrandaki hisse butonunu / kartını kaldır
-  const el = document.querySelector(`[data-ticker="${ticker}"]`);
-  if (el) el.remove();
-
-  // 3) Silinen hisse şu an açık olan hisseyse listedeki ilk hisseye geç
-  if (typeof activeTicker !== 'undefined' && activeTicker === ticker) {
-    const firstBtn = document.querySelector('[data-ticker]');
-    if (firstBtn) {
-      firstBtn.click();
-    }
-  }
+      function saveApiUrl() {
+    apiUrl = document.getElementById('api-url-input').value.trim();
+    localStorage.setItem(STORAGE_KEYS.API_URL, apiUrl);
+    closeModal('api-modal');
+    showToast(apiUrl ? 'API URL kaydedildi, veri çekiliyor...' : 'Demo moda geçildi.', 'success');
+    loadActiveTicker();
 }
-            
-            loadActiveTicker();
-        }
 
         function clearApiUrl() {
             apiUrl = '';
@@ -963,20 +939,66 @@
             }
         }
 
-        function renderTickerButtons() {
-            const container = document.getElementById('ticker-list');
-            container.innerHTML = '';
-            tickerList.forEach(t => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.onclick = () => selectTicker(t);
-                btn.className = `px-3 py-1.5 rounded-lg text-xs font-mono font-semibold shrink-0 border transition active:scale-95 ${
-                    t === activeTicker ? 'bg-pro-accent border-pro-accent text-white' : 'bg-pro-bg border-pro-border text-pro-text hover:text-white'
-                }`;
-                btn.textContent = t;
-                container.appendChild(btn);
-            });
+     function renderTickerButtons() {
+    const container = document.getElementById('ticker-list');
+    container.innerHTML = '';
+    tickerList.forEach(t => {
+        const isActive = t === activeTicker;
+        const wrap = document.createElement('div');
+        wrap.className = `flex items-center rounded-lg border shrink-0 transition ${
+            isActive
+                ? 'bg-pro-accent border-pro-accent text-white'
+                : 'bg-pro-bg border-pro-border text-pro-text hover:text-white'
+        }`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => selectTicker(t);
+        btn.className = 'pl-3 pr-1.5 py-1.5 text-xs font-mono font-semibold active:scale-95';
+        btn.textContent = t;
+        wrap.appendChild(btn);
+
+        if (tickerList.length > 1) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.title = `${t} sil`;
+            delBtn.onclick = (e) => deleteStock(t, e);
+            delBtn.className = `pr-2 pl-1 py-1.5 text-xs leading-none cursor-pointer transition ${
+                isActive ? 'text-blue-100 hover:text-red-200' : 'text-pro-muted hover:text-pro-down'
+            }`;
+            delBtn.textContent = '×';
+            wrap.appendChild(delBtn);
         }
+
+        container.appendChild(wrap);
+    });
+}
+
+function deleteStock(ticker, e) {
+    if (e) e.stopPropagation();
+    if (tickerList.length <= 1) {
+        return showToast('Listede en az 1 hisse kalmalıdır.', 'error');
+    }
+    if (!confirm(`${ticker} hissesini listeden silmek istediğinize emin misiniz?`)) return;
+
+    tickerList = tickerList.filter(t => t !== ticker);
+    localStorage.setItem(STORAGE_KEYS.TICKERS, JSON.stringify(tickerList));
+
+    // İstersen o hisseye ait kayıtlı pozisyon/bilanço verisini de temizlemek için alttaki 4 satırı bırakabilirsin:
+    delete portfolioData[ticker];
+    localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+    delete balanceData[ticker];
+    localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+
+    if (activeTicker === ticker) {
+        activeTicker = tickerList[0];
+        renderTickerButtons();
+        loadActiveTicker();
+    } else {
+        renderTickerButtons();
+    }
+    showToast(`${ticker} listeden silindi.`, 'info');
+}
 
         function selectTicker(t) {
             if (activeTicker === t) return;

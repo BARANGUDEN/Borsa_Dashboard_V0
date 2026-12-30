@@ -806,6 +806,17 @@
                 diffEl.textContent = `Adil (${upsidePct >= 0 ? '+' : ''}%${upsidePct.toFixed(1)})`;
                 diffEl.className = 'font-mono font-bold text-amber-400 tabular-nums';
             }
+
+            // Üstteki Hisseler & Sinyal Özeti listesi için adil değer ve iskontoyu kaydet
+            const prev = stockStatuses[activeTicker] || { signal: 'BEKLE', price };
+            stockStatuses[activeTicker] = {
+                ...prev,
+                price,
+                fairValue,
+                upsidePct
+            };
+            localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
+            renderTickerButtons();
         }
 
         /* =====================================================================
@@ -1003,7 +1014,8 @@
                     : `Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Satım OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
             }
 
-            stockStatuses[activeTicker] = { signal: summarySignal, price };
+            const prevStatus = stockStatuses[activeTicker] || {};
+            stockStatuses[activeTicker] = { ...prevStatus, signal: summarySignal, price };
             localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
             renderTickerButtons();
         }
@@ -1018,19 +1030,35 @@
 
             tickerList.forEach(t => {
                 const isActive = t === activeTicker;
-                const info = stockStatuses[t] || { signal: 'BEKLE', price: null };
+                const info = stockStatuses[t] || { signal: 'BEKLE', price: null, fairValue: null, upsidePct: null };
                 const sigKey = String(info.signal || 'BEKLE')
                     .replace(/Â/g, 'A')
                     .replace(/\s+/g, '_')
                     .toUpperCase();
                 const priceText = info.price !== null && info.price !== undefined ? `${fmt(info.price)} ₺` : '—';
 
+                // Adil değer ve iskonto/prim metni
+                let fairHtml = `<span class="text-pro-muted">Adil: —</span>`;
+                if (info.fairValue !== null && info.fairValue !== undefined && info.upsidePct !== null && info.upsidePct !== undefined) {
+                    const up = Number(info.upsidePct);
+                    const diffText = up >= 15
+                        ? `%${up.toFixed(1)} İsk.`
+                        : up <= -15
+                            ? `%${Math.abs(up).toFixed(1)} Primli`
+                            : `Adil (${up >= 0 ? '+' : ''}%${up.toFixed(1)})`;
+                    const diffColor = up >= 15 ? 'text-pro-up' : up <= -15 ? 'text-pro-down' : 'text-amber-400';
+                    fairHtml = `<span class="text-pro-muted">Adil: <b class="text-pro-text">${fmt(info.fairValue)} ₺</b></span> <span class="${diffColor} font-semibold">• ${diffText}</span>`;
+                }
+
                 const row = document.createElement('div');
                 row.className = `stock-row ${isActive ? 'active' : ''}`;
                 row.onclick = () => selectTicker(t);
 
                 const left = document.createElement('div');
-                left.className = 'flex items-center gap-2.5 min-w-0';
+                left.className = 'flex flex-col gap-1 min-w-0';
+
+                const topLine = document.createElement('div');
+                topLine.className = 'flex items-center gap-2';
 
                 const code = document.createElement('span');
                 code.className = 'font-mono font-bold text-xs sm:text-sm text-white min-w-[54px]';
@@ -1040,8 +1068,15 @@
                 pill.className = `signal-pill sig-${sigKey}`;
                 pill.textContent = info.signal || 'BEKLE';
 
-                left.appendChild(code);
-                left.appendChild(pill);
+                topLine.appendChild(code);
+                topLine.appendChild(pill);
+
+                const bottomLine = document.createElement('div');
+                bottomLine.className = 'text-[10px] font-mono tabular-nums truncate';
+                bottomLine.innerHTML = fairHtml;
+
+                left.appendChild(topLine);
+                left.appendChild(bottomLine);
 
                 const right = document.createElement('div');
                 right.className = 'flex items-center gap-2.5 shrink-0';
@@ -1441,7 +1476,7 @@
             if (!code || code.length < 2) return showToast('Geçerli bir hisse kodu girin.', 'error');
             if (!tickerList.includes(code)) {
                 tickerList.push(code);
-                stockStatuses[code] = { signal: 'BEKLE', price: null };
+                stockStatuses[code] = { signal: 'BEKLE', price: null, fairValue: null, upsidePct: null };
                 localStorage.setItem(STORAGE_KEYS.TICKERS, JSON.stringify(tickerList));
                 localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
                 showToast(`${code} eklendi.`, 'success');

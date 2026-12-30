@@ -217,7 +217,29 @@
                     <div id="daily-change" class="text-xs font-mono font-semibold tabular-nums">-- (--%)</div>
                 </div>
             </div>
-
+<!-- ADİL DEĞER (İÇSEL DEĞER) ŞERİDİ -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-pro-bg border border-pro-border rounded-lg p-2.5 text-xs">
+    <div>
+        <span class="block text-[10px] text-pro-muted">Adil Değer (Tahmini)</span>
+        <span id="fair-value-price" class="font-mono font-bold text-white tabular-nums">-- ₺</span>
+    </div>
+    <div>
+        <span class="block text-[10px] text-pro-muted">İskonto / Prim</span>
+        <span id="fair-value-diff" class="font-mono font-bold text-pro-muted tabular-nums">--</span>
+    </div>
+    <div class="flex items-center gap-1.5">
+        <label class="text-[10px] text-pro-muted whitespace-nowrap">H. F/K:</label>
+        <input id="target-fk-input" type="number" step="0.5" min="2" max="40" value="10"
+            onchange="updateFairValue()"
+            class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
+    </div>
+    <div class="flex items-center gap-1.5">
+        <label class="text-[10px] text-pro-muted whitespace-nowrap">H. PD/DD:</label>
+        <input id="target-pddd-input" type="number" step="0.1" min="0.5" max="15" value="2.0"
+            onchange="updateFairValue()"
+            class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
+    </div>
+</div>
             <!-- İndikatör Lejantı -->
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-pro-muted border-t border-pro-border/60 pt-2">
                 <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-ema50 inline-block"></i> EMA 50</span>

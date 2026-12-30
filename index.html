@@ -217,29 +217,31 @@
                     <div id="daily-change" class="text-xs font-mono font-semibold tabular-nums">-- (--%)</div>
                 </div>
             </div>
-<!-- ADİL DEĞER (İÇSEL DEĞER) ŞERİDİ -->
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-pro-bg border border-pro-border rounded-lg p-2.5 text-xs">
-    <div>
-        <span class="block text-[10px] text-pro-muted">Adil Değer (Tahmini)</span>
-        <span id="fair-value-price" class="font-mono font-bold text-white tabular-nums">-- ₺</span>
-    </div>
-    <div>
-        <span class="block text-[10px] text-pro-muted">İskonto / Prim</span>
-        <span id="fair-value-diff" class="font-mono font-bold text-pro-muted tabular-nums">--</span>
-    </div>
-    <div class="flex items-center gap-1.5">
-        <label class="text-[10px] text-pro-muted whitespace-nowrap">H. F/K:</label>
-        <input id="target-fk-input" type="number" step="0.5" min="2" max="40" value="10"
-            onchange="updateFairValue()"
-            class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
-    </div>
-    <div class="flex items-center gap-1.5">
-        <label class="text-[10px] text-pro-muted whitespace-nowrap">H. PD/DD:</label>
-        <input id="target-pddd-input" type="number" step="0.1" min="0.5" max="15" value="2.0"
-            onchange="updateFairValue()"
-            class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
-    </div>
-</div>
+
+            <!-- ADİL DEĞER (İÇSEL DEĞER) ŞERİDİ -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-pro-bg border border-pro-border rounded-lg p-2.5 text-xs">
+                <div>
+                    <span class="block text-[10px] text-pro-muted">Adil Değer (Tahmini)</span>
+                    <span id="fair-value-price" class="font-mono font-bold text-white tabular-nums">-- ₺</span>
+                </div>
+                <div>
+                    <span class="block text-[10px] text-pro-muted">İskonto / Prim</span>
+                    <span id="fair-value-diff" class="font-mono font-bold text-pro-muted tabular-nums">--</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <label class="text-[10px] text-pro-muted whitespace-nowrap">H. F/K:</label>
+                    <input id="target-fk-input" type="number" step="0.5" min="2" max="40" value="10"
+                        onchange="saveAndCalcFairValue()"
+                        class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <label class="text-[10px] text-pro-muted whitespace-nowrap">H. PD/DD:</label>
+                    <input id="target-pddd-input" type="number" step="0.1" min="0.5" max="15" value="2.0"
+                        onchange="saveAndCalcFairValue()"
+                        class="w-14 bg-pro-card border border-pro-border rounded px-1.5 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-pro-accent">
+                </div>
+            </div>
+
             <!-- İndikatör Lejantı -->
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-pro-muted border-t border-pro-border/60 pt-2">
                 <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-pro-ema50 inline-block"></i> EMA 50</span>
@@ -486,22 +488,24 @@
             PORTFOLIO: 'bist_pro_portfolio',
             BALANCE: 'bist_pro_balance',
             PROFIT_TARGET: 'bist_pro_profit_target',
-            STATUSES: 'bist_pro_statuses'
+            STATUSES: 'bist_pro_statuses',
+            FAIR_TARGETS: 'bist_pro_fair_targets'
         };
 
         const DEFAULT_TICKERS = ['TUPRS', 'BIMAS', 'SASA', 'TCELL', 'EBEBK'];
         const STOCK_META = {
-            'TUPRS': { name: 'Tüpraş Türkiye Petrol Rafinerileri A.Ş.', base: 158.4, fk: 7.4, pddd: 1.8, favok: 5.2 },
-            'BIMAS': { name: 'BİM Birleşik Mağazalar A.Ş.', base: 492.5, fk: 14.2, pddd: 4.1, favok: 8.6 },
-            'SASA':  { name: 'SASA Polyester Sanayi A.Ş.', base: 4.32, fk: 22.5, pddd: 3.4, favok: 14.1 },
-            'TCELL': { name: 'Turkcell İletişim Hizmetleri A.Ş.', base: 98.75, fk: 9.8, pddd: 1.6, favok: 4.5 },
-            'EBEBK': { name: 'ebebek Mağazacılık A.Ş.', base: 54.60, fk: 16.4, pddd: 3.8, favok: 9.4 }
+            'TUPRS': { name: 'Tüpraş Türkiye Petrol Rafinerileri A.Ş.', base: 158.4, fk: 7.4, pddd: 1.8, favok: 5.2, targetFk: 9, targetPddd: 2.0 },
+            'BIMAS': { name: 'BİM Birleşik Mağazalar A.Ş.', base: 492.5, fk: 14.2, pddd: 4.1, favok: 8.6, targetFk: 16, targetPddd: 4.0 },
+            'SASA':  { name: 'SASA Polyester Sanayi A.Ş.', base: 4.32, fk: 22.5, pddd: 3.4, favok: 14.1, targetFk: 15, targetPddd: 2.5 },
+            'TCELL': { name: 'Turkcell İletişim Hizmetleri A.Ş.', base: 98.75, fk: 9.8, pddd: 1.6, favok: 4.5, targetFk: 10, targetPddd: 2.0 },
+            'EBEBK': { name: 'ebebek Mağazacılık A.Ş.', base: 54.60, fk: 16.4, pddd: 3.8, favok: 9.4, targetFk: 15, targetPddd: 3.5 }
         };
 
         let tickerList = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKERS) || 'null') || [...DEFAULT_TICKERS];
         let portfolioData = JSON.parse(localStorage.getItem(STORAGE_KEYS.PORTFOLIO) || '{}');
         let balanceData = JSON.parse(localStorage.getItem(STORAGE_KEYS.BALANCE) || '{}');
         let stockStatuses = JSON.parse(localStorage.getItem(STORAGE_KEYS.STATUSES) || '{}');
+        let fairTargets = JSON.parse(localStorage.getItem(STORAGE_KEYS.FAIR_TARGETS) || '{}');
         let apiUrl = localStorage.getItem(STORAGE_KEYS.API_URL) || '';
         let activeTicker = tickerList[0] || 'TUPRS';
 
@@ -524,6 +528,12 @@
         function fmt(val, dec = 2) {
             if (val === null || val === undefined || isNaN(val)) return '--';
             return Number(val).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        }
+
+        function parseNum(val) {
+            if (val === null || val === undefined || val === '') return 0;
+            const n = parseFloat(String(val).replace(',', '.'));
+            return isNaN(n) ? 0 : n;
         }
 
         function showToast(msg, type = 'info') {
@@ -576,7 +586,7 @@
         }
 
         /* =====================================================================
-         * 3. VERİ ÇEKME (GOOGLE APPS SCRIPT + DEMO FALLBACK)
+         * 3. VERİ ÇEKME (GOOGLE APPS SCRIPT)
          * ===================================================================== */
         async function fetchTickerData(symbol) {
             if (!apiUrl) {
@@ -610,7 +620,7 @@
         }
 
         /* =====================================================================
-         * 4. TEKNİK ANALİZ MOTORU (EMA, RSI, MACD, BOS, ORDER BLOCK, STOP-LOSS)
+         * 4. TEKNİK ANALİZ & ADİL DEĞER MOTORU
          * ===================================================================== */
         function calcEMA(candles, period) {
             const k = 2 / (period + 1);
@@ -733,11 +743,69 @@
         }
 
         function calcValuationScore(fk, pddd, favok) {
-            let sFk = fk > 0 && fk < 8 ? 40 : fk < 12 ? 32 : fk < 18 ? 22 : fk < 25 ? 12 : 5;
-            let sPd = pddd > 0 && pddd < 1.5 ? 30 : pddd < 2.5 ? 24 : pddd < 4 ? 16 : 8;
-            let sFv = favok > 0 && favok < 6 ? 30 : favok < 9 ? 23 : favok < 13 ? 14 : 6;
-            const total = sFk + sPd + sFv;
-            return { total, fk, pddd, favok };
+            const nFk = parseNum(fk);
+            const nPd = parseNum(pddd);
+            const nFv = parseNum(favok);
+            let sFk = nFk > 0 && nFk < 8 ? 40 : nFk < 12 ? 32 : nFk < 18 ? 22 : nFk < 25 ? 12 : 5;
+            let sPd = nPd > 0 && nPd < 1.5 ? 30 : nPd < 2.5 ? 24 : nPd < 4 ? 16 : 8;
+            let sFv = nFv > 0 && nFv < 6 ? 30 : nFv < 9 ? 23 : nFv < 13 ? 14 : 6;
+            return { total: sFk + sPd + sFv, fk: nFk, pddd: nPd, favok: nFv };
+        }
+
+        function loadFairTargetsToUI() {
+            const saved = fairTargets[activeTicker];
+            const meta = STOCK_META[activeTicker] || {};
+            const tFk = saved?.targetFk ?? meta.targetFk ?? 10;
+            const tPd = saved?.targetPddd ?? meta.targetPddd ?? 2.0;
+            document.getElementById('target-fk-input').value = tFk;
+            document.getElementById('target-pddd-input').value = tPd;
+        }
+
+        function saveAndCalcFairValue() {
+            const tFk = parseNum(document.getElementById('target-fk-input').value) || 10;
+            const tPd = parseNum(document.getElementById('target-pddd-input').value) || 2.0;
+            fairTargets[activeTicker] = { targetFk: tFk, targetPddd: tPd };
+            localStorage.setItem(STORAGE_KEYS.FAIR_TARGETS, JSON.stringify(fairTargets));
+            updateFairValue();
+        }
+
+        function updateFairValue() {
+            const valEl = document.getElementById('fair-value-price');
+            const diffEl = document.getElementById('fair-value-diff');
+            if (!valEl || !diffEl || !activeValuation || !activeSMC) return;
+
+            const price = activeSMC.lastPrice;
+            const fk = parseNum(activeValuation.fk);
+            const pddd = parseNum(activeValuation.pddd);
+            const targetFk = parseNum(document.getElementById('target-fk-input')?.value) || 10;
+            const targetPddd = parseNum(document.getElementById('target-pddd-input')?.value) || 2.0;
+
+            const estimates = [];
+            if (fk > 0) estimates.push(price * (targetFk / fk));
+            if (pddd > 0) estimates.push(price * (targetPddd / pddd));
+
+            if (estimates.length === 0 || price <= 0) {
+                valEl.textContent = '-- ₺';
+                diffEl.textContent = '--';
+                diffEl.className = 'font-mono font-bold text-pro-muted tabular-nums';
+                return;
+            }
+
+            const fairValue = estimates.reduce((a, b) => a + b, 0) / estimates.length;
+            const upsidePct = ((fairValue - price) / price) * 100;
+
+            valEl.textContent = `${fmt(fairValue)} ₺`;
+
+            if (upsidePct >= 15) {
+                diffEl.textContent = `%${upsidePct.toFixed(1)} İskontolu`;
+                diffEl.className = 'font-mono font-bold text-pro-up tabular-nums';
+            } else if (upsidePct <= -15) {
+                diffEl.textContent = `%${Math.abs(upsidePct).toFixed(1)} Primli`;
+                diffEl.className = 'font-mono font-bold text-pro-down tabular-nums';
+            } else {
+                diffEl.textContent = `Adil (${upsidePct >= 0 ? '+' : ''}%${upsidePct.toFixed(1)})`;
+                diffEl.className = 'font-mono font-bold text-amber-400 tabular-nums';
+            }
         }
 
         /* =====================================================================
@@ -935,7 +1003,6 @@
                     : `Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Satım OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
             }
 
-            // Üstteki dikey özet listesini güncelle
             stockStatuses[activeTicker] = { signal: summarySignal, price };
             localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
             renderTickerButtons();
@@ -1036,6 +1103,8 @@
 
         async function loadActiveTicker() {
             document.getElementById('pos-ticker-label').textContent = activeTicker;
+            loadFairTargetsToUI();
+
             const data = await fetchTickerData(activeTicker);
             activeCandles = data.candles;
             activePrevClose = data.prevClose;
@@ -1049,6 +1118,8 @@
 
                 document.getElementById('current-price').textContent = '--';
                 document.getElementById('prev-close-label').textContent = 'Önc. Kap: --';
+                document.getElementById('fair-value-price').textContent = '-- ₺';
+                document.getElementById('fair-value-diff').textContent = '--';
                 return;
             }
 
@@ -1121,10 +1192,11 @@
             const vScoreEl = document.getElementById('val-score-text');
             vScoreEl.textContent = `Değerleme: ${activeValuation.total}/100`;
             vScoreEl.className = `font-bold ${activeValuation.total >= 70 ? 'text-pro-up' : activeValuation.total >= 45 ? 'text-amber-400' : 'text-pro-down'}`;
-            document.getElementById('val-fk').textContent = `F/K: ${data.fk}`;
-            document.getElementById('val-pddd').textContent = `PD/DD: ${data.pddd}`;
-            document.getElementById('val-favok').textContent = `FD/FAVÖK: ${data.favok}`;
+            document.getElementById('val-fk').textContent = `F/K: ${activeValuation.fk}`;
+            document.getElementById('val-pddd').textContent = `PD/DD: ${activeValuation.pddd}`;
+            document.getElementById('val-favok').textContent = `FD/FAVÖK: ${activeValuation.favok}`;
 
+            updateFairValue();
             drawPriceLines();
             loadPositionToUI();
             renderBalanceUI();

@@ -109,6 +109,7 @@
         }
         .sig-AL     { background: rgba(38, 166, 154, 0.18); color: #34d399; border: 1px solid rgba(38, 166, 154, 0.55); }
         .sig-EKLE   { background: rgba(38, 166, 154, 0.18); color: #34d399; border: 1px solid rgba(38, 166, 154, 0.55); }
+        .sig-TUT    { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
         .sig-KAR_AL { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.55); }
         .sig-SAT    { background: rgba(239, 83, 80, 0.18);  color: #f87171; border: 1px solid rgba(239, 83, 80, 0.55); }
         .sig-STOP   { background: rgba(239, 68, 68, 0.22);  color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.65); }
@@ -680,13 +681,14 @@
             return { macdLine, signalLine, hist };
         }
 
-        function detectSMC(candles) {
+        function detectSMC(candles, currentLivePrice = null) {
             const markers = [];
             let swingHigh = { price: -Infinity, idx: 0 };
             let swingLow = { price: Infinity, idx: 0 };
-            let bullOB = null, bearOB = null;
+            const bullOBs = [];
+            const bearOBs = [];
 
-            const start = Math.max(5, candles.length - 120);
+            const start = Math.max(5, candles.length - 160);
             for (let i = start; i < candles.length - 2; i++) {
                 const c = candles[i];
                 const isSwingH = c.high > candles[i - 1].high && c.high > candles[i - 2].high && c.high > candles[i + 1].high && c.high > candles[i + 2].high;
@@ -695,22 +697,24 @@
                 if (isSwingH) swingHigh = { price: c.high, idx: i };
                 if (isSwingL) swingLow = { price: c.low, idx: i };
 
+                // Yukarı yapı kırılımı (BOS ↑) -> Alım OB (Bullish OB)
                 if (swingHigh.price < Infinity && c.close > swingHigh.price && i > swingHigh.idx + 1) {
                     markers.push({ time: c.time, position: 'aboveBar', color: '#26a69a', shape: 'arrowUp', text: 'BOS ↑' });
                     for (let j = i - 1; j >= Math.max(0, i - 12); j--) {
                         if (candles[j].close < candles[j].open) {
-                            bullOB = { low: candles[j].low, high: candles[j].high, time: candles[j].time };
+                            bullOBs.push({ low: candles[j].low, high: candles[j].high, time: candles[j].time, idx: j });
                             break;
                         }
                     }
                     swingHigh = { price: Infinity, idx: i };
                 }
 
+                // Aşağı yapı kırılımı (BOS ↓) -> Satım OB (Bearish OB)
                 if (swingLow.price > -Infinity && c.close < swingLow.price && i > swingLow.idx + 1) {
                     markers.push({ time: c.time, position: 'belowBar', color: '#ef5350', shape: 'arrowDown', text: 'BOS ↓' });
                     for (let j = i - 1; j >= Math.max(0, i - 12); j--) {
                         if (candles[j].close > candles[j].open) {
-                            bearOB = { low: candles[j].low, high: candles[j].high, time: candles[j].time };
+                            bearOBs.push({ low: candles[j].low, high: candles[j].high, time: candles[j].time, idx: j });
                             break;
                         }
                     }
@@ -718,28 +722,55 @@
                 }
             }
 
-            const lastPrice = candles[candles.length - 1].close;
+            const lastPrice = currentLivePrice || candles[candles.length - 1].close;
+
+            // 1) GÜNCEL FİYATIN ALTINDAKİ EN YAKIN GEÇERLİ ALIM OB (A-OB)
+            // Hem klasik bullOB'ler hem de yukarı kırılmış eski bearOB'ler (Breaker) destek adayıdır
+            const brokenBearAsSupport = bearOBs.filter(ob => lastPrice > ob.high * 1.005);
+            const validBullCandidates = [...bullOBs, ...brokenBearAsSupport]
+                .filter(ob => ob.low < lastPrice)
+                .sort((a, b) => b.high - a.high); // Güncel fiyata en yakın olan en üstte
+
+            let bullOB = validBullCandidates[0] || null;
             if (!bullOB) {
                 const lowSlice = candles.slice(-25);
                 const minBar = lowSlice.reduce((a, b) => a.low < b.low ? a : b);
                 bullOB = { low: minBar.low, high: +(minBar.low * 1.028).toFixed(2), time: minBar.time };
             }
 
-            // Satım OB, Alım OB'nin altında kalamaz
-            if (!bearOB || bearOB.low <= bullOB.high) {
-                const higherBars = candles.slice(-60).filter(b => b.high > bullOB.high);
-                const maxBar = higherBars.length > 0
-                    ? higherBars.reduce((a, b) => a.high > b.high ? a : b)
-                    : candles.slice(-25).reduce((a, b) => a.high > b.high ? a : b);
-                bearOB = {
-                    low: +Math.max(bullOB.high * 1.02, maxBar.high * 0.972).toFixed(2),
-                    high: +Math.max(bullOB.high * 1.05, maxBar.high).toFixed(2),
-                    time: maxBar.time
-                };
+            // 2) GÜNCEL FİYATIN ÜSTÜNDEKİ EN YAKIN GEÇERLİ SATIM OB (S-OB)
+            const validBearCandidates = bearOBs
+                .filter(ob => ob.high > lastPrice * 1.005)
+                .sort((a, b) => a.low - b.low); // Güncel fiyata en yakın direnç
+
+            let bearOB = validBearCandidates[0] || null;
+
+            // Eğer tüm eski S-OB'ler kırıldıysa geçmişteki güncel fiyat üstü en yakın tepeyi yeni S-OB yap
+            if (!bearOB) {
+                const lookback = candles.slice(-160);
+                const higherPeaks = lookback.filter(b => b.high > lastPrice * 1.015);
+                if (higherPeaks.length > 0) {
+                    const targetBar = higherPeaks.reduce((a, b) => a.high < b.high ? a : b);
+                    bearOB = {
+                        low: +(targetBar.high * 0.98).toFixed(2),
+                        high: +(targetBar.high).toFixed(2),
+                        time: targetBar.time
+                    };
+                } else {
+                    const lastBar = candles[candles.length - 1];
+                    bearOB = {
+                        low: +(lastPrice * 1.06).toFixed(2),
+                        high: +(lastPrice * 1.09).toFixed(2),
+                        time: lastBar.time
+                    };
+                }
             }
 
+            // Breaker dönüşümü oldu mu bilgisini tut
+            const isBreakout = brokenBearAsSupport.some(ob => ob.time === bullOB.time);
             const stopLoss = +(bullOB.low * 0.98).toFixed(2);
-            return { markers: markers.slice(-6), bullOB, bearOB, stopLoss, lastPrice };
+
+            return { markers: markers.slice(-6), bullOB, bearOB, stopLoss, lastPrice, isBreakout };
         }
 
         function calcValuationScore(fk, pddd, favok) {
@@ -1001,6 +1032,15 @@
                 desc.textContent = cash > 0
                     ? `Nakit kasanızdaki ${fmt(cash)} ₺ ile güncel fiyattan ${buyLots} lot alabilirsiniz. İşlem sonrası tahmini yeni ortalamanız: ${fmt(newAvg)} ₺.`
                     : `Temel veriler uygun görünüyor (RSI: ${lastRSI ?? '--'}). Nakit Kasası alanına ayırdığınız tutarı girerseniz kaç lot alabileceğiniz burada hesaplanır.`;
+            } else if (activeSMC.isBreakout && hasPos && profitPct > 0) {
+                summarySignal = 'TUT';
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-emerald-950/25 border-emerald-500/40';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500/20 text-emerald-400 font-bold';
+                icon.textContent = '↗';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-emerald-600 text-white';
+                badge.textContent = 'KIRILIM / STOP YÜKSELT';
+                title.textContent = `Eski S-OB yukarı kırıldı! Yeni destek: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺`;
+                desc.textContent = `Pozisyonunuz +${profitPct.toFixed(1)}% kârda. Kârı korumak için stop seviyenizi ${fmt(activeSMC.stopLoss)} ₺ civarına taşıyabilirsiniz. Yeni hedef/S-OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
             } else {
                 summarySignal = 'BEKLE';
                 banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-pro-card border-pro-border';
@@ -1185,7 +1225,7 @@
             ema50Series.setData(calcEMA(activeCandles, 50));
             ema200Series.setData(calcEMA(activeCandles, 200));
 
-            activeSMC = detectSMC(activeCandles);
+            activeSMC = detectSMC(activeCandles, activePrice);
             activeSMC.lastPrice = activePrice;
             candleSeries.setMarkers(activeSMC.markers);
 

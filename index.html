@@ -257,27 +257,25 @@
                 <span class="flex items-center gap-1"><i class="w-2.5 h-0.5 bg-red-500 inline-block"></i> Stop-Loss</span>
             </div>
 
-            <!-- Ana Grafik Konteyneri & Overlay Rozetler -->
-            <div class="relative w-full rounded-lg overflow-hidden border border-pro-border bg-pro-bg">
-                <!-- Sağ Üst Overlay Rozetler -->
-                <div class="absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5 max-w-[78%] pointer-events-none">
-                    <!-- Bilanço Puanı Rozeti (Tıklanabilir) -->
-                    <button id="balance-badge-btn" onclick="openModal('balance-modal')" type="button"
-                        class="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg transition active:scale-95 bg-slate-900/85 border-slate-600 text-slate-200">
-                        <span id="balance-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-                        <span id="balance-badge-text">Bilanço: Yüklenmedi</span>
-                    </button>
+            <!-- Bilanço & Değerleme Rozet Şeridi (Grafiğin Dışında, Kapatmadan) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button id="balance-badge-btn" onclick="openModal('balance-modal')" type="button"
+                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition active:scale-95 bg-slate-900/85 border-slate-600 text-slate-200">
+                    <span id="balance-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="balance-badge-text">Bilanço: Yüklenmedi</span>
+                </button>
 
-                    <!-- Değerleme Çarpanları Rozeti -->
-                    <div id="valuation-badge" class="pointer-events-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-lg text-[10px] font-mono backdrop-blur-md border shadow-lg bg-slate-900/85 border-slate-700 text-slate-200">
-                        <span id="val-score-text" class="font-bold text-amber-400">Değerleme: --/100</span>
-                        <span class="text-slate-500 hidden sm:inline">|</span>
-                        <span id="val-fk">F/K: --</span>
-                        <span id="val-pddd">PD/DD: --</span>
-                        <span id="val-favok">FD/FAVÖK: --</span>
-                    </div>
+                <div id="valuation-badge" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-lg text-[10px] font-mono border bg-slate-900/85 border-slate-700 text-slate-200">
+                    <span id="val-score-text" class="font-bold text-amber-400">Değerleme: --/100</span>
+                    <span class="text-slate-500 hidden sm:inline">|</span>
+                    <span id="val-fk">F/K: --</span>
+                    <span id="val-pddd">PD/DD: --</span>
+                    <span id="val-favok">FD/FAVÖK: --</span>
                 </div>
+            </div>
 
+            <!-- Ana Grafik Konteyneri -->
+            <div class="relative w-full rounded-lg overflow-hidden border border-pro-border bg-pro-bg">
                 <!-- Mum Grafiği -->
                 <div id="main-chart" style="position:relative;">
                     <canvas id="ob-overlay-canvas" style="position:absolute; inset:0; pointer-events:none; z-index:4;"></canvas>
@@ -1208,6 +1206,14 @@
 
             const last = activeCandles[activeCandles.length - 1];
             const activePrice = data.price || last.close;
+
+            // Son mumun kapanışını (ve gerekiyorsa high/low) güncel fiyatla eşitle
+            if (last && activePrice > 0) {
+                last.close = activePrice;
+                if (activePrice > last.high) last.high = activePrice;
+                if (activePrice < last.low) last.low = activePrice;
+            }
+
             const diff = activePrice - activePrevClose;
             const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
             const isUp = diff >= 0;
@@ -1253,7 +1259,6 @@
             }
             window.activeOrderBlocks = obBlocks;
             window.currentLivePrice = activePrice;
-            if (window.redrawOB) window.redrawOB();
 
             const macdData = calcMACD(activeCandles);
             macdHistSeries.setData(macdData.hist);
@@ -1277,7 +1282,17 @@
             renderBalanceUI();
             updateActionBanner();
 
-            mainChart.timeScale().fitContent();
+            // Açılışta son ~90 muma odaklan (telefonda daha okunaklı)
+            const totalBars = activeCandles.length;
+            if (totalBars > 90) {
+                mainChart.timeScale().setVisibleLogicalRange({
+                    from: totalBars - 90,
+                    to: totalBars + 3
+                });
+            } else {
+                mainChart.timeScale().fitContent();
+            }
+            if (window.redrawOB) window.redrawOB();
         }
 
         async function refreshAllTickers(manual = false) {
@@ -1525,7 +1540,7 @@
             if (!b) {
                 txt.textContent = 'Bilanço: Yüklenmedi';
                 dot.className = 'w-2 h-2 rounded-full bg-slate-400';
-                btn.className = 'pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/85 border-slate-600 text-slate-200';
+                btn.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition active:scale-95 bg-slate-900/85 border-slate-600 text-slate-200';
                 ['liq','prof','grow','eq'].forEach((k, i) => {
                     const max = [25, 30, 25, 20][i];
                     document.getElementById(`score-${k}`).textContent = `--/${max}`;
@@ -1540,7 +1555,7 @@
 
             txt.textContent = `Bilanço: ${b.total}/100 • ${status}`;
             dot.className = `w-2 h-2 rounded-full ${color}`;
-            btn.className = `pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/90 ${border}`;
+            btn.className = `flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition active:scale-95 bg-slate-900/90 ${border}`;
 
             const setBar = (k, val, max) => {
                 document.getElementById(`score-${k}`).textContent = `${val}/${max}`;
@@ -1616,6 +1631,7 @@
 
         /**
          * Order Block bölgelerini Lightweight Charts v4 üzerinde dikdörtgen kutu olarak çizer.
+         * Etiketler sağ eksene taşmaması için sağa hizalanır.
          */
         function drawOrderBlockBoxes(chart, candleSeries, containerEl, blocks, currentPrice) {
             const canvas = document.getElementById('ob-overlay-canvas');
@@ -1635,7 +1651,7 @@
             if (!blocks || blocks.length === 0) return;
 
             const timeScale = chart.timeScale();
-            const rightEdge = rect.width - 58;
+            const rightEdge = rect.width - 62;
 
             blocks.forEach((ob) => {
                 const yHigh = candleSeries.priceToCoordinate(ob.high);
@@ -1670,12 +1686,14 @@
 
                 const title = isBull ? 'A-OB' : 'S-OB';
                 const status = isInside ? ' • İÇİNDE' : '';
-                const label = `${title} (${ob.low.toFixed(2)}-${ob.high.toFixed(2)})${status}`;
+                const label = `${title}: ${ob.low.toFixed(1)}–${ob.high.toFixed(1)}${status}`;
 
                 ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
                 ctx.fillStyle = isBull ? '#6ee7b7' : '#fca5a5';
+                const textWidth = ctx.measureText(label).width;
+                const textX = Math.max(6, Math.min(xStart + 6, rightEdge - textWidth - 6));
                 const textY = top > 14 ? top - 4 : top + 12;
-                ctx.fillText(label, xStart + 6, textY);
+                ctx.fillText(label, textX, textY);
             });
         }
     </script>

@@ -142,6 +142,10 @@
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
+                <button id="refresh-all-btn" onclick="refreshAllTickers(true)" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-pro-bg border border-pro-border hover:border-pro-up text-xs font-medium text-pro-text transition active:scale-95">
+                    <span id="refresh-icon">↻</span>
+                    <span class="hidden sm:inline">Yenile</span>
+                </button>
                 <button onclick="openModal('api-modal')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-pro-bg border border-pro-border hover:border-pro-accent text-xs font-medium text-pro-text transition active:scale-95">
                     <svg class="w-3.5 h-3.5 text-pro-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
@@ -588,7 +592,7 @@
         }
 
         /* =====================================================================
-         * 3. VERİ ÇEKME (GOOGLE APPS SCRIPT)
+         * 3. VERİ ÇEKME (GOOGLE APPS SCRIPT - ÖNBELLEK KIRICILI)
          * ===================================================================== */
         async function fetchTickerData(symbol) {
             if (!apiUrl) {
@@ -596,7 +600,7 @@
             }
             try {
                 const sep = apiUrl.includes('?') ? '&' : '?';
-                const res = await fetch(`${apiUrl}${sep}symbol=${encodeURIComponent(symbol)}`, { cache: 'no-store' });
+                const res = await fetch(`${apiUrl}${sep}symbol=${encodeURIComponent(symbol)}&_=${Date.now()}`, { cache: 'no-store' });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const json = await res.json();
                 if (json.error || !json.candles || json.candles.length < 20) {
@@ -836,7 +840,6 @@
                 diffEl.className = 'font-mono font-bold text-amber-400 tabular-nums';
             }
 
-            // Üstteki Hisseler & Sinyal Özeti listesi için adil değer ve iskontoyu kaydet
             const prev = stockStatuses[activeTicker] || { signal: 'BEKLE', price };
             stockStatuses[activeTicker] = {
                 ...prev,
@@ -961,4 +964,720 @@
             const price = activeSMC.lastPrice;
             const pos = portfolioData[activeTicker] || { lots: 0, avg: 0, principal: 0, cashReserve: 0 };
             const bal = balanceData[activeTicker];
-            const balScore = bal ? bal.total
+            const balScore = bal ? bal.total : 65;
+            const targetPct = Number(document.getElementById('profit-target-input').value) || 15;
+            localStorage.setItem(STORAGE_KEYS.PROFIT_TARGET, targetPct);
+
+            const banner = document.getElementById('action-banner');
+            const icon = document.getElementById('action-icon');
+            const badge = document.getElementById('action-badge');
+            const title = document.getElementById('action-title');
+            const desc = document.getElementById('action-desc');
+
+            const hasPos = pos.lots > 0 && pos.avg > 0;
+            const profitPct = hasPos ? ((price - pos.avg) / pos.avg) * 100 : 0;
+            const inBullOB = price <= activeSMC.bullOB.high * 1.005 && price >= activeSMC.stopLoss;
+            const inBearOB = price >= activeSMC.bearOB.low * 0.995 && price <= activeSMC.bearOB.high * 1.005;
+            const isBelowStop = price < activeSMC.stopLoss;
+
+            let summarySignal = 'BEKLE';
+
+            if (isBelowStop) {
+                summarySignal = 'STOP';
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-red-950/35 border-red-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-red-500/20 text-red-400 font-bold';
+                icon.textContent = '!';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-red-500 text-white';
+                badge.textContent = 'STOP-LOSS / RİSK UYARISI';
+                title.textContent = `Fiyat kritik Stop-Loss (${fmt(activeSMC.stopLoss)} ₺) altında!`;
+                desc.textContent = hasPos
+                    ? `Mevcut ${pos.lots} lot pozisyonunuzda sermaye koruması için stoplu takip önerilir. Destek yeniden kazanılana kadar ekleme yapmayın.`
+                    : `Alım Order Block altı kırılım riski mevcut. Yeni alım için teyitli dönüş bekleyin.`;
+            } else if (hasPos && (profitPct >= targetPct || inBearOB)) {
+                summarySignal = 'KÂR AL';
+                const principal = pos.principal || (pos.lots * pos.avg);
+                const lotsForPrincipal = Math.min(pos.lots, Math.ceil(principal / price));
+                const profitTL = (price - pos.avg) * pos.lots;
+                const lotsForHalfProfit = Math.max(1, Math.ceil((Math.max(profitTL, 0) * 0.5) / price));
+
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-amber-950/35 border-amber-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-400 font-bold';
+                icon.textContent = '₺';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-amber-500 text-slate-950';
+                badge.textContent = 'KÂR AL / ANA PARA KORU';
+                title.textContent = `Maliyetinizin ${profitPct >= 0 ? '+' : ''}%${profitPct.toFixed(1)} seviyesindesiniz!`;
+                desc.textContent = `Ana parayı kurtarmak için ${lotsForPrincipal} lot satabilirsiniz (${fmt(lotsForPrincipal * price)} ₺). Alternatif olarak kârın %50'sini realize etmek için ${lotsForHalfProfit} lot satabilirsiniz.`;
+            } else if (inBearOB && !hasPos) {
+                summarySignal = 'SAT';
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-red-950/25 border-red-500/40';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-red-500/20 text-red-400 font-bold';
+                icon.textContent = '▼';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-red-500/90 text-white';
+                badge.textContent = 'SATIM / DİRENÇ BÖLGESİ';
+                title.textContent = `Fiyat Satım OB bölgesinde (${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺)`;
+                desc.textContent = `Elinde hisse yok; direnç bölgesinde yeni alım için acele etme, geri çekilme bekle.`;
+            } else if (inBullOB && balScore >= 55 && (activeValuation?.total || 60) >= 45) {
+                summarySignal = hasPos ? 'EKLE' : 'AL';
+                const cash = Number(pos.cashReserve) || 0;
+                const buyLots = cash > 0 ? Math.floor(cash / price) : 0;
+                const newAvg = (hasPos && buyLots > 0)
+                    ? ((pos.lots * pos.avg) + (buyLots * price)) / (pos.lots + buyLots)
+                    : price;
+
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-emerald-950/35 border-emerald-500/60';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500/20 text-emerald-400 font-bold';
+                icon.textContent = '▲';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-emerald-500 text-slate-950';
+                badge.textContent = hasPos ? 'EKLEME FIRSATI' : 'ALIM FIRSATI (Kademe)';
+                title.textContent = `Fiyat Alım OB bölgesinde (${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺)`;
+                desc.textContent = cash > 0
+                    ? `Nakit kasanızdaki ${fmt(cash)} ₺ ile güncel fiyattan ${buyLots} lot alabilirsiniz. İşlem sonrası tahmini yeni ortalamanız: ${fmt(newAvg)} ₺.`
+                    : `Temel veriler uygun görünüyor (RSI: ${lastRSI ?? '--'}). Nakit Kasası alanına ayırdığınız tutarı girerseniz kaç lot alabileceğiniz burada hesaplanır.`;
+            } else if (activeSMC.isBreakout && hasPos && profitPct > 0) {
+                summarySignal = 'TUT';
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-emerald-950/25 border-emerald-500/40';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500/20 text-emerald-400 font-bold';
+                icon.textContent = '↗';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-emerald-600 text-white';
+                badge.textContent = 'KIRILIM / STOP YÜKSELT';
+                title.textContent = `Eski S-OB yukarı kırıldı! Yeni destek: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺`;
+                desc.textContent = `Pozisyonunuz +${profitPct.toFixed(1)}% kârda. Kârı korumak için stop seviyenizi ${fmt(activeSMC.stopLoss)} ₺ civarına taşıyabilirsiniz. Yeni hedef/S-OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
+            } else {
+                summarySignal = 'BEKLE';
+                banner.className = 'rounded-xl border p-3 sm:p-3.5 transition-all bg-pro-card border-pro-border';
+                icon.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-800 text-slate-300 font-bold';
+                icon.textContent = '•';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded uppercase bg-slate-700 text-slate-200';
+                badge.textContent = 'BEKLE / İZLE';
+                title.textContent = `Yeni BOS veya Alım/Satım bölgesi bekleniyor`;
+                desc.textContent = hasPos
+                    ? `Mevcut pozisyonunuz ${profitPct >= 0 ? '+' : ''}%${profitPct.toFixed(1)}. Kâr hedefi: +%${targetPct} | Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Stop: ${fmt(activeSMC.stopLoss)} ₺.`
+                    : `Alım OB: ${fmt(activeSMC.bullOB.low)}–${fmt(activeSMC.bullOB.high)} ₺ | Satım OB: ${fmt(activeSMC.bearOB.low)}–${fmt(activeSMC.bearOB.high)} ₺.`;
+            }
+
+            const prevStatus = stockStatuses[activeTicker] || {};
+            stockStatuses[activeTicker] = { ...prevStatus, signal: summarySignal, price };
+            localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
+            renderTickerButtons();
+        }
+
+        function renderTickerButtons() {
+            const container = document.getElementById('ticker-list');
+            const countEl = document.getElementById('watchlist-count');
+            if (!container) return;
+
+            if (countEl) countEl.textContent = `${tickerList.length} hisse`;
+            container.innerHTML = '';
+
+            tickerList.forEach(t => {
+                const isActive = t === activeTicker;
+                const info = stockStatuses[t] || { signal: 'BEKLE', price: null, fairValue: null, upsidePct: null };
+                const sigKey = String(info.signal || 'BEKLE')
+                    .replace(/Â/g, 'A')
+                    .replace(/\s+/g, '_')
+                    .toUpperCase();
+                const priceText = info.price !== null && info.price !== undefined ? `${fmt(info.price)} ₺` : '—';
+
+                let fairHtml = `<span class="text-pro-muted">Adil: —</span>`;
+                if (info.fairValue !== null && info.fairValue !== undefined && info.upsidePct !== null && info.upsidePct !== undefined) {
+                    const up = Number(info.upsidePct);
+                    const diffText = up >= 15
+                        ? `%${up.toFixed(1)} İsk.`
+                        : up <= -15
+                            ? `%${Math.abs(up).toFixed(1)} Primli`
+                            : `Adil (${up >= 0 ? '+' : ''}%${up.toFixed(1)})`;
+                    const diffColor = up >= 15 ? 'text-pro-up' : up <= -15 ? 'text-pro-down' : 'text-amber-400';
+                    fairHtml = `<span class="text-pro-muted">Adil: <b class="text-pro-text">${fmt(info.fairValue)} ₺</b></span> <span class="${diffColor} font-semibold">• ${diffText}</span>`;
+                }
+
+                const row = document.createElement('div');
+                row.className = `stock-row ${isActive ? 'active' : ''}`;
+                row.onclick = () => selectTicker(t);
+
+                const left = document.createElement('div');
+                left.className = 'flex flex-col gap-1 min-w-0';
+
+                const topLine = document.createElement('div');
+                topLine.className = 'flex items-center gap-2';
+
+                const code = document.createElement('span');
+                code.className = 'font-mono font-bold text-xs sm:text-sm text-white min-w-[54px]';
+                code.textContent = t;
+
+                const pill = document.createElement('span');
+                pill.className = `signal-pill sig-${sigKey}`;
+                pill.textContent = info.signal || 'BEKLE';
+
+                topLine.appendChild(code);
+                topLine.appendChild(pill);
+
+                const bottomLine = document.createElement('div');
+                bottomLine.className = 'text-[10px] font-mono tabular-nums truncate';
+                bottomLine.innerHTML = fairHtml;
+
+                left.appendChild(topLine);
+                left.appendChild(bottomLine);
+
+                const right = document.createElement('div');
+                right.className = 'flex items-center gap-2.5 shrink-0';
+
+                const priceEl = document.createElement('span');
+                priceEl.className = 'font-mono text-xs text-pro-text tabular-nums';
+                priceEl.textContent = priceText;
+                right.appendChild(priceEl);
+
+                if (tickerList.length > 1) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.title = `${t} çıkar`;
+                    delBtn.onclick = (e) => deleteStock(t, e);
+                    delBtn.className = 'w-6 h-6 rounded-md border border-pro-border text-pro-muted hover:text-pro-down hover:border-pro-down text-sm leading-none flex items-center justify-center transition';
+                    delBtn.textContent = '×';
+                    right.appendChild(delBtn);
+                }
+
+                row.appendChild(left);
+                row.appendChild(right);
+                container.appendChild(row);
+            });
+        }
+
+        function deleteStock(ticker, e) {
+            if (e) e.stopPropagation();
+            if (tickerList.length <= 1) {
+                return showToast('Listede en az 1 hisse kalmalıdır.', 'error');
+            }
+            if (!confirm(`${ticker} hissesini listeden çıkarmak istediğinize emin misiniz?`)) return;
+
+            tickerList = tickerList.filter(t => t !== ticker);
+            localStorage.setItem(STORAGE_KEYS.TICKERS, JSON.stringify(tickerList));
+
+            delete portfolioData[ticker];
+            localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+            delete balanceData[ticker];
+            localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+            delete stockStatuses[ticker];
+            localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
+
+            if (activeTicker === ticker) {
+                activeTicker = tickerList[0];
+                renderTickerButtons();
+                loadActiveTicker();
+            } else {
+                renderTickerButtons();
+            }
+            showToast(`${ticker} listeden çıkarıldı.`, 'info');
+        }
+
+        function selectTicker(t) {
+            if (activeTicker === t) return;
+            activeTicker = t;
+            renderTickerButtons();
+            loadActiveTicker();
+        }
+
+        async function loadActiveTicker() {
+            document.getElementById('pos-ticker-label').textContent = activeTicker;
+            loadFairTargetsToUI();
+
+            const data = await fetchTickerData(activeTicker);
+            activeCandles = data.candles;
+            activePrevClose = data.prevClose;
+
+            const badge = document.getElementById('data-source-badge');
+
+            if (!data || !data.isLive || !data.candles || data.candles.length === 0) {
+                badge.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;margin-right:5px;"></span>Bağlantı Yok`;
+                badge.style.color = '#fca5a5';
+                badge.style.borderColor = 'rgba(239,68,68,0.4)';
+
+                document.getElementById('current-price').textContent = '--';
+                document.getElementById('prev-close-label').textContent = 'Önc. Kap: --';
+                document.getElementById('fair-value-price').textContent = '-- ₺';
+                document.getElementById('fair-value-diff').textContent = '--';
+                return;
+            }
+
+            const zaman = data.updatedAt
+                ? data.updatedAt.slice(11, 16)
+                : new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+            badge.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:5px;"></span>API • ${zaman}`;
+            badge.style.color = '#6ee7b7';
+            badge.style.borderColor = 'rgba(16,185,129,0.4)';
+
+            const last = activeCandles[activeCandles.length - 1];
+            const activePrice = data.price || last.close;
+            const diff = activePrice - activePrevClose;
+            const pct = activePrevClose > 0 ? (diff / activePrevClose) * 100 : 0;
+            const isUp = diff >= 0;
+
+            document.getElementById('active-symbol').textContent = `${activeTicker}.IS`;
+            document.getElementById('active-name').textContent = STOCK_META[activeTicker]?.name || `${activeTicker} Pay Piyasası`;
+            document.getElementById('current-price').textContent = fmt(activePrice);
+            document.getElementById('prev-close-label').textContent = `Önc. Kap: ${fmt(activePrevClose)}`;
+
+            const dc = document.getElementById('daily-change');
+            dc.textContent = `${isUp ? '+' : ''}${fmt(diff)} ₺ (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
+            dc.className = `text-xs font-mono font-semibold tabular-nums ${isUp ? 'text-pro-up' : 'text-pro-down'}`;
+
+            candleSeries.setData(activeCandles);
+            ema50Series.setData(calcEMA(activeCandles, 50));
+            ema200Series.setData(calcEMA(activeCandles, 200));
+
+            activeSMC = detectSMC(activeCandles, activePrice);
+            activeSMC.lastPrice = activePrice;
+            candleSeries.setMarkers(activeSMC.markers);
+
+            const rsiData = calcRSI(activeCandles, 14);
+            rsiSeries.setData(rsiData);
+            lastRSI = rsiData[rsiData.length - 1]?.value ?? null;
+            document.getElementById('rsi-val-label').textContent = lastRSI !== null ? lastRSI.toFixed(1) : '--';
+
+            const obBlocks = [];
+            if (activeSMC && activeSMC.bullOB) {
+                obBlocks.push({
+                    type: 'bull',
+                    time: activeSMC.bullOB.time || activeCandles[Math.max(0, activeCandles.length - 15)].time,
+                    low: activeSMC.bullOB.low,
+                    high: activeSMC.bullOB.high
+                });
+            }
+            if (activeSMC && activeSMC.bearOB) {
+                obBlocks.push({
+                    type: 'bear',
+                    time: activeSMC.bearOB.time || activeCandles[Math.max(0, activeCandles.length - 15)].time,
+                    low: activeSMC.bearOB.low,
+                    high: activeSMC.bearOB.high
+                });
+            }
+            window.activeOrderBlocks = obBlocks;
+            window.currentLivePrice = activePrice;
+            if (window.redrawOB) window.redrawOB();
+
+            const macdData = calcMACD(activeCandles);
+            macdHistSeries.setData(macdData.hist);
+            macdLineSeries.setData(macdData.macdLine);
+            macdSignalSeries.setData(macdData.signalLine);
+            const lastMacd = macdData.macdLine[macdData.macdLine.length - 1]?.value;
+            const lastSig = macdData.signalLine[macdData.signalLine.length - 1]?.value;
+            document.getElementById('macd-val-label').textContent = (lastMacd !== undefined && lastSig !== undefined) ? `M: ${lastMacd} | S: ${lastSig}` : '--';
+
+            activeValuation = calcValuationScore(data.fk, data.pddd, data.favok);
+            const vScoreEl = document.getElementById('val-score-text');
+            vScoreEl.textContent = `Değerleme: ${activeValuation.total}/100`;
+            vScoreEl.className = `font-bold ${activeValuation.total >= 70 ? 'text-pro-up' : activeValuation.total >= 45 ? 'text-amber-400' : 'text-pro-down'}`;
+            document.getElementById('val-fk').textContent = `F/K: ${activeValuation.fk}`;
+            document.getElementById('val-pddd').textContent = `PD/DD: ${activeValuation.pddd}`;
+            document.getElementById('val-favok').textContent = `FD/FAVÖK: ${activeValuation.favok}`;
+
+            updateFairValue();
+            drawPriceLines();
+            loadPositionToUI();
+            renderBalanceUI();
+            updateActionBanner();
+
+            mainChart.timeScale().fitContent();
+        }
+
+        async function refreshAllTickers(manual = false) {
+            if (!apiUrl || isRefreshingAll || !tickerList.length) return;
+            isRefreshingAll = true;
+            const icon = document.getElementById('refresh-icon');
+            if (icon) icon.style.display = 'inline-block';
+            if (icon) icon.classList.add('animate-spin');
+
+            try {
+                await Promise.allSettled(tickerList.map(async (t) => {
+                    if (t === activeTicker) {
+                        await loadActiveTicker();
+                        return;
+                    }
+
+                    const data = await fetchTickerData(t);
+                    if (!data || !data.isLive || !data.candles || data.candles.length === 0) return;
+
+                    const lastPrice = data.price || data.candles[data.candles.length - 1].close;
+                    const smc = detectSMC(data.candles, lastPrice);
+                    const pos = portfolioData[t] || { lots: 0, avg: 0 };
+                    const hasPos = pos.lots > 0 && pos.avg > 0;
+                    const targetPct = Number(document.getElementById('profit-target-input')?.value) || 15;
+                    const profitPct = hasPos ? ((lastPrice - pos.avg) / pos.avg) * 100 : 0;
+
+                    const inBullOB = lastPrice <= smc.bullOB.high * 1.005 && lastPrice >= smc.stopLoss;
+                    const inBearOB = lastPrice >= smc.bearOB.low * 0.995 && lastPrice <= smc.bearOB.high * 1.005;
+                    const isBelowStop = lastPrice < smc.stopLoss;
+
+                    let summarySignal = 'BEKLE';
+                    if (isBelowStop) summarySignal = 'STOP';
+                    else if (hasPos && (profitPct >= targetPct || inBearOB)) summarySignal = 'KÂR AL';
+                    else if (inBearOB && !hasPos) summarySignal = 'SAT';
+                    else if (inBullOB) summarySignal = hasPos ? 'EKLE' : 'AL';
+                    else if (smc.isBreakout && hasPos && profitPct > 0) summarySignal = 'TUT';
+
+                    const meta = STOCK_META[t] || {};
+                    const savedTarget = fairTargets[t] || {};
+                    const targetFk = savedTarget.targetFk ?? meta.targetFk ?? 10;
+                    const targetPddd = savedTarget.targetPddd ?? meta.targetPddd ?? 2.0;
+                    const fk = parseNum(data.fk);
+                    const pddd = parseNum(data.pddd);
+
+                    const estimates = [];
+                    if (fk > 0) estimates.push(lastPrice * (targetFk / fk));
+                    if (pddd > 0) estimates.push(lastPrice * (targetPddd / pddd));
+
+                    const fairValue = estimates.length > 0
+                        ? estimates.reduce((a, b) => a + b, 0) / estimates.length
+                        : null;
+                    const upsidePct = fairValue !== null && lastPrice > 0
+                        ? ((fairValue - lastPrice) / lastPrice) * 100
+                        : null;
+
+                    const prev = stockStatuses[t] || {};
+                    stockStatuses[t] = {
+                        ...prev,
+                        price: lastPrice,
+                        signal: summarySignal,
+                        fairValue,
+                        upsidePct
+                    };
+                }));
+
+                localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
+                renderTickerButtons();
+                if (manual) showToast('Tüm hisseler güncellendi.', 'success');
+            } finally {
+                isRefreshingAll = false;
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        /* =====================================================================
+         * 7. POZİSYON & NAKİT KASASI İŞLEMLERİ
+         * ===================================================================== */
+        function onPositionInput(field) {
+            const lotsEl = document.getElementById('pos-lots');
+            const avgEl = document.getElementById('pos-avg');
+            const prinEl = document.getElementById('pos-principal');
+            const lots = parseFloat(lotsEl.value) || 0;
+            const avg = parseFloat(avgEl.value) || 0;
+            const prin = parseFloat(prinEl.value) || 0;
+
+            if (field === 'lots' || field === 'avg') {
+                if (lots > 0 && avg > 0) prinEl.value = Math.round(lots * avg);
+            } else if (field === 'principal') {
+                if (prin > 0 && lots > 0) avgEl.value = (prin / lots).toFixed(2);
+                else if (prin > 0 && avg > 0) lotsEl.value = Math.floor(prin / avg);
+            }
+            updatePositionSummary();
+        }
+
+        function updatePositionSummary() {
+            const lots = parseFloat(document.getElementById('pos-lots').value) || 0;
+            const avg = parseFloat(document.getElementById('pos-avg').value) || 0;
+            const prin = parseFloat(document.getElementById('pos-principal').value) || (lots * avg);
+            const price = activeSMC?.lastPrice || 0;
+            const curVal = lots * price;
+            const pnl = curVal - prin;
+            const pct = prin > 0 ? (pnl / prin) * 100 : 0;
+
+            document.getElementById('pos-current-value').textContent = `${fmt(curVal)} ₺`;
+            const pnlEl = document.getElementById('pos-pnl');
+            pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmt(pnl)} ₺ (%${pct.toFixed(2)})`;
+            pnlEl.className = `text-sm font-bold font-mono tabular-nums ${pnl > 0 ? 'text-pro-up' : pnl < 0 ? 'text-pro-down' : 'text-pro-muted'}`;
+        }
+
+        function loadPositionToUI() {
+            const pos = portfolioData[activeTicker] || { lots: '', avg: '', principal: '', cashReserve: 0, note: '' };
+            document.getElementById('pos-lots').value = pos.lots || '';
+            document.getElementById('pos-avg').value = pos.avg || '';
+            document.getElementById('pos-principal').value = pos.principal || '';
+            document.getElementById('cash-reserve-input').value = pos.cashReserve || '';
+            document.getElementById('cash-note-input').value = pos.note || '';
+            document.getElementById('cash-reserve-badge').textContent = `${fmt(pos.cashReserve || 0)} ₺`;
+            updatePositionSummary();
+        }
+
+        function savePositionFromUI() {
+            const current = portfolioData[activeTicker] || {};
+            portfolioData[activeTicker] = {
+                ...current,
+                lots: parseFloat(document.getElementById('pos-lots').value) || 0,
+                avg: parseFloat(document.getElementById('pos-avg').value) || 0,
+                principal: parseFloat(document.getElementById('pos-principal').value) || 0
+            };
+            localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+            drawPriceLines();
+            updateActionBanner();
+            showToast(`${activeTicker} pozisyonu kaydedildi.`, 'success');
+        }
+
+        function saveCashReserve() {
+            const current = portfolioData[activeTicker] || {};
+            const reserve = parseFloat(document.getElementById('cash-reserve-input').value) || 0;
+            const note = document.getElementById('cash-note-input').value || '';
+            portfolioData[activeTicker] = { ...current, cashReserve: reserve, note };
+            localStorage.setItem(STORAGE_KEYS.PORTFOLIO, JSON.stringify(portfolioData));
+            document.getElementById('cash-reserve-badge').textContent = `${fmt(reserve)} ₺`;
+            updateActionBanner();
+        }
+
+        function addQuickSale() {
+            const addVal = parseFloat(document.getElementById('quick-sale-input').value) || 0;
+            if (addVal <= 0) return showToast('Geçerli bir satış tutarı girin.', 'error');
+            const curReserve = parseFloat(document.getElementById('cash-reserve-input').value) || 0;
+            document.getElementById('cash-reserve-input').value = Math.round(curReserve + addVal);
+            document.getElementById('quick-sale-input').value = '';
+            saveCashReserve();
+            showToast(`Kasaya +${fmt(addVal)} ₺ eklendi.`, 'success');
+        }
+
+        /* =====================================================================
+         * 8. KAP BİLANÇO EXCEL OKUYUCU (SheetJS) & PUANLAMA
+         * ===================================================================== */
+        function handleExcelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+                    analyzeBalanceRows(rows, file.name);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Excel dosyası okunamadı.', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        function findMetric(rows, keywords) {
+            for (const row of rows) {
+                if (!row || !row.length) continue;
+                const label = String(row[0] || '').toLocaleLowerCase('tr-TR');
+                if (keywords.some(k => label.includes(k))) {
+                    for (let i = 1; i < row.length; i++) {
+                        const n = parseFloat(String(row[i]).replace(/\./g, '').replace(',', '.'));
+                        if (!isNaN(n) && n !== 0) return n;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function analyzeBalanceRows(rows, fileName) {
+            const donen = findMetric(rows, ['dönen varlıklar', 'donen varliklar']) || 100;
+            const kvy = findMetric(rows, ['kısa vadeli yükümlülük', 'kisa vadeli yukumluluk']) || 65;
+            const ozkaynak = findMetric(rows, ['özkaynak', 'ozkaynak']) || 120;
+            const satis = findMetric(rows, ['hasılat', 'satış gelirleri', 'satis gelirleri']) || 200;
+            const esasKar = findMetric(rows, ['esas faaliyet kârı', 'esas faaliyet kari']) || 32;
+            const netKar = findMetric(rows, ['dönem kârı', 'net dönem kârı', 'net kar']) || 24;
+
+            const cariOran = donen / Math.max(1, kvy);
+            const netMarj = (netKar / Math.max(1, satis)) * 100;
+            const roe = (netKar / Math.max(1, ozkaynak)) * 100;
+
+            const liq = cariOran >= 1.5 ? 23 : cariOran >= 1.2 ? 18 : 12;
+            const prof = netMarj >= 12 ? 27 : netMarj >= 7 ? 21 : netMarj > 0 ? 15 : 6;
+            const grow = esasKar > netKar * 0.8 ? 20 : 14;
+            const eq = roe >= 20 ? 18 : roe >= 10 ? 14 : 9;
+            const total = liq + prof + grow + eq;
+
+            balanceData[activeTicker] = {
+                total, liq, prof, grow, eq,
+                fileName,
+                note: `Cari Oran: ${cariOran.toFixed(2)} | Net Marj: %${netMarj.toFixed(1)} | ROE: %${roe.toFixed(1)}`,
+                updatedAt: new Date().toLocaleDateString('tr-TR')
+            };
+            localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+            renderBalanceUI();
+            updateActionBanner();
+            showToast(`${activeTicker} bilançosu analiz edildi: ${total}/100`, 'success');
+        }
+
+        function runDemoBalanceAnalysis() {
+            const liq = 18 + Math.floor(Math.random() * 7);
+            const prof = 20 + Math.floor(Math.random() * 9);
+            const grow = 16 + Math.floor(Math.random() * 8);
+            const eq = 14 + Math.floor(Math.random() * 6);
+            const total = liq + prof + grow + eq;
+            balanceData[activeTicker] = {
+                total, liq, prof, grow, eq,
+                fileName: 'KAP_Demo_Bilanco.xlsx',
+                note: 'Demo test verisi ile örnek skor üretildi. Gerçek Excel yükleyerek güncelleyebilirsiniz.',
+                updatedAt: new Date().toLocaleDateString('tr-TR')
+            };
+            localStorage.setItem(STORAGE_KEYS.BALANCE, JSON.stringify(balanceData));
+            renderBalanceUI();
+            updateActionBanner();
+            showToast(`Demo bilanço puanı oluşturuldu: ${total}/100`, 'success');
+        }
+
+        function renderBalanceUI() {
+            const b = balanceData[activeTicker];
+            const btn = document.getElementById('balance-badge-btn');
+            const dot = document.getElementById('balance-dot');
+            const txt = document.getElementById('balance-badge-text');
+
+            if (!b) {
+                txt.textContent = 'Bilanço: Yüklenmedi';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                btn.className = 'pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/85 border-slate-600 text-slate-200';
+                ['liq','prof','grow','eq'].forEach((k, i) => {
+                    const max = [25, 30, 25, 20][i];
+                    document.getElementById(`score-${k}`).textContent = `--/${max}`;
+                    document.getElementById(`bar-${k}`).style.width = '0%';
+                });
+                return;
+            }
+
+            const status = b.total >= 75 ? 'Güçlü' : b.total >= 50 ? 'Orta' : 'Zayıf';
+            const color = b.total >= 75 ? 'bg-pro-up' : b.total >= 50 ? 'bg-amber-400' : 'bg-pro-down';
+            const border = b.total >= 75 ? 'border-emerald-500/60 text-emerald-200' : b.total >= 50 ? 'border-amber-500/60 text-amber-200' : 'border-red-500/60 text-red-200';
+
+            txt.textContent = `Bilanço: ${b.total}/100 • ${status}`;
+            dot.className = `w-2 h-2 rounded-full ${color}`;
+            btn.className = `pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold backdrop-blur-md border shadow-lg bg-slate-900/90 ${border}`;
+
+            const setBar = (k, val, max) => {
+                document.getElementById(`score-${k}`).textContent = `${val}/${max}`;
+                const bar = document.getElementById(`bar-${k}`);
+                bar.style.width = `${Math.min(100, (val / max) * 100)}%`;
+                bar.className = `h-full transition-all duration-500 ${color}`;
+            };
+            setBar('liq', b.liq, 25);
+            setBar('prof', b.prof, 30);
+            setBar('grow', b.grow, 25);
+            setBar('eq', b.eq, 20);
+        }
+
+        function renderBalanceModal() {
+            document.getElementById('modal-bal-ticker').textContent = activeTicker;
+            const b = balanceData[activeTicker];
+            const el = document.getElementById('modal-bal-content');
+            if (!b) {
+                el.innerHTML = `<p>Bu hisse için henüz KAP bilanço Excel dosyası yüklenmedi. Alt kısımdaki <strong>Excel Yükle</strong> veya <strong>Demo Test</strong> butonunu kullanabilirsiniz.</p>`;
+                return;
+            }
+            el.innerHTML = `
+                <div class="p-2.5 rounded-lg bg-pro-bg border border-pro-border flex justify-between items-center">
+                    <span class="font-bold text-white">Toplam Skor</span>
+                    <span class="text-base font-mono font-bold text-pro-up">${b.total} / 100</span>
+                </div>
+                <p><strong>Kaynak:</strong> ${b.fileName} (${b.updatedAt})</p>
+                <p><strong>Özet Metrikler:</strong> ${b.note}</p>
+                <ul class="space-y-1 font-mono text-[11px]">
+                    <li>• Likidite & Borç: ${b.liq}/25</li>
+                    <li>• Kârlılık & Marj: ${b.prof}/30</li>
+                    <li>• Büyüme Momentum: ${b.grow}/25</li>
+                    <li>• Nakit & Özkaynak: ${b.eq}/20</li>
+                </ul>
+            `;
+        }
+
+        /* =====================================================================
+         * 9. BAŞLANGIÇ OLAYLARI
+         * ===================================================================== */
+        document.getElementById('add-ticker-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const inp = document.getElementById('ticker-input');
+            const code = inp.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!code || code.length < 2) return showToast('Geçerli bir hisse kodu girin.', 'error');
+            if (!tickerList.includes(code)) {
+                tickerList.push(code);
+                stockStatuses[code] = { signal: 'BEKLE', price: null, fairValue: null, upsidePct: null };
+                localStorage.setItem(STORAGE_KEYS.TICKERS, JSON.stringify(tickerList));
+                localStorage.setItem(STORAGE_KEYS.STATUSES, JSON.stringify(stockStatuses));
+                showToast(`${code} eklendi.`, 'success');
+            }
+            inp.value = '';
+            activeTicker = code;
+            renderTickerButtons();
+            loadActiveTicker();
+        });
+
+        document.getElementById('profit-target-input').addEventListener('change', updateActionBanner);
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedTarget = localStorage.getItem(STORAGE_KEYS.PROFIT_TARGET);
+            if (savedTarget) document.getElementById('profit-target-input').value = savedTarget;
+            renderTickerButtons();
+            initCharts();
+            loadActiveTicker().then(() => {
+                refreshAllTickers();
+            });
+
+            // Her 60 saniyede bir tüm hisseleri otomatik paralel güncelle
+            setInterval(() => refreshAllTickers(false), 60000);
+        });
+
+        /**
+         * Order Block bölgelerini Lightweight Charts v4 üzerinde dikdörtgen kutu olarak çizer.
+         */
+        function drawOrderBlockBoxes(chart, candleSeries, containerEl, blocks, currentPrice) {
+            const canvas = document.getElementById('ob-overlay-canvas');
+            if (!canvas || !chart || !candleSeries || !containerEl) return;
+
+            const rect = containerEl.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(rect.width * dpr);
+            canvas.height = Math.round(rect.height * dpr);
+            canvas.style.width = rect.width + 'px';
+            canvas.style.height = rect.height + 'px';
+
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, rect.width, rect.height);
+
+            if (!blocks || blocks.length === 0) return;
+
+            const timeScale = chart.timeScale();
+            const rightEdge = rect.width - 58;
+
+            blocks.forEach((ob) => {
+                const yHigh = candleSeries.priceToCoordinate(ob.high);
+                const yLow = candleSeries.priceToCoordinate(ob.low);
+                if (yHigh === null || yLow === null) return;
+
+                const top = Math.min(yHigh, yLow);
+                const height = Math.max(Math.abs(yLow - yHigh), 6);
+
+                let xStart = timeScale.timeToCoordinate(ob.time);
+                if (xStart === null) xStart = 0;
+                xStart = Math.max(0, xStart);
+
+                const width = Math.max(rightEdge - xStart, 24);
+                const isBull = ob.type === 'bull';
+                const isInside = currentPrice >= ob.low && currentPrice <= ob.high;
+
+                ctx.fillStyle = isBull
+                    ? (isInside ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.14)')
+                    : (isInside ? 'rgba(239, 68, 68, 0.28)' : 'rgba(239, 68, 68, 0.14)');
+
+                ctx.strokeStyle = isBull
+                    ? (isInside ? '#10b981' : 'rgba(16, 185, 129, 0.65)')
+                    : (isInside ? '#ef4444' : 'rgba(239, 68, 68, 0.65)');
+
+                ctx.lineWidth = isInside ? 2 : 1;
+                ctx.setLineDash(isInside ? [] : [4, 3]);
+
+                ctx.fillRect(xStart, top, width, height);
+                ctx.strokeRect(xStart, top, width, height);
+                ctx.setLineDash([]);
+
+                const title = isBull ? 'A-OB' : 'S-OB';
+                const status = isInside ? ' • İÇİNDE' : '';
+                const label = `${title} (${ob.low.toFixed(2)}-${ob.high.toFixed(2)})${status}`;
+
+                ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                ctx.fillStyle = isBull ? '#6ee7b7' : '#fca5a5';
+                const textY = top > 14 ? top - 4 : top + 12;
+                ctx.fillText(label, xStart + 6, textY);
+            });
+        }
+    </script>
+</body>
+</html>
